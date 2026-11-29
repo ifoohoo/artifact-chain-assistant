@@ -1,9 +1,9 @@
 {
   "schemaVersion": "1.0",
-  "pluginVersion": "1.2.4",
+  "pluginVersion": "1.3.0",
   "artifactGraph": {
-    "verifiedVersion": "1.2.4",
-    "installSpec": "artifact-graph@1.2.4",
-    "githubFallbackSpec": "github:ifoohoo/artifact-graph#artifact-graph-v1.2.4"
+    "verifiedVersion": "1.3.0",
+    "installSpec": "artifact-graph@1.3.0",
+    "githubFallbackSpec": "github:ifoohoo/artifact-graph#artifact-graph-v1.3.0"
   }
 }

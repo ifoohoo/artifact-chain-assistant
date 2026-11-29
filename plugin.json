@@ -1,7 +1,7 @@
 {
   "name": "artifact-chain-assistant",
   "displayName": "Artifact Chain Assistant",
-  "version": "1.2.4",
+  "version": "1.3.0",
   "description": "Artifact-chain intake, review/repair/batch/audit workflows, diagnostics, hooks, and version-lock maintenance helpers.",
   "author": "广州市风荷科技有限公司",
   "homepage": "https://github.com/ifoohoo/artifact-chain-assistant#readme",

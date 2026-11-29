@@ -28,11 +28,13 @@ const TEMPLATE_PATHS = {
   api_contract: 'templates/extended/contracts/api_contract/starter.md',
   ipc_contract: 'templates/extended/contracts/ipc_contract/starter.md',
   agent_skill: 'templates/extended/agent/agent_skill/starter.md',
+  skill_test_plan: 'templates/extended/agent/skill_test_plan/starter.md',
   hook_policy: 'templates/extended/agent/hook_policy/starter.md',
   prompt_packet: 'templates/extended/agent/prompt_packet/starter.md',
   data_contract: 'templates/extended/contracts/data_contract/starter.md',
   release_policy: 'templates/extended/governance/release_policy/starter.md',
   domain_model: 'templates/extended/domain/domain_model/starter.md',
+  user_story: 'templates/extended/domain/user_story/starter.md',
 };
 
 function unique(values) {

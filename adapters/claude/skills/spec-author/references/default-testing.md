@@ -4,7 +4,7 @@
 
 ## P0与P1选择边界
 
-既有P0或未迁移路径按原公开宿主范围加载TEST 0.2.0的`skill-family-test-plan`及同目录`references/testing-methodology.md`。`codex`与`claude-code`的P1路径不得继续使用这段直接选择作为Registry失败时的回退；其他既有宿主保持原已采用合同，不扩大P1承诺。
+既有P0或未迁移路径按原公开宿主范围加载TEST 0.2.0的`skill-family-test-plan`及同目录`references/testing-methodology.md`。所有具备方法注册表（Registry）解析与独立只读子会话能力的宿主（包括 Google Antigravity［AGY］、DeepSeek Harness［DSH］、`codex`、`claude-code`、Kimi Code、Qoder 等）的P1路径不得继续使用这段直接选择作为Registry失败时的回退；暂未开启 Registry 解析的兼容路径仍沿用原已采用合同，不以单宿主限制排斥新增支持宿主。
 
 P1读取项目原选择记录与`agent-methods/project.yaml`的entries/overrides/disabled。无覆盖时明确采用用户所选TEST公开包的`agent-methods/catalog.yaml`，不自动加入其他目录。使用Registry 0.2.0公开`buildEffectiveIndex`、`queryEffectiveIndex`、`resolveEntry`与`verifyProvider`，以testing/skill-family及所需plan/run查询唯一候选，带实际host和`strictProvider:true`解析；只有verified才按返回的真实Skill入口加载正文及同目录方法。pluginRoots来自实际插件技能目录根，projectRoots来自获准项目Skill根。项目自有Skill使用项目entries/overrides，外部插件使用用户明确选择的不同ref目录并禁用原默认ref。禁用、坏覆盖、缺目录/入口/验证根、多候选或同ref冲突均保留原诊断且不回落TEST。两流读取同一原选择，不从派生effective-index反推意图。
 

@@ -59,6 +59,10 @@
   - 路径：`domain/domain_model/starter.md`
   - 用途：定义聚合边界、领域事件、限界上下文映射、不变量
 
+- **user_story** - 用户故事
+  - 路径：`domain/user_story/starter.md`
+  - 用途：定义角色、行动、业务价值与可核验验收条件，衔接需求与场景
+
 - **database_migration** - 数据库迁移
   - 路径：`domain/database_migration/starter.md`
   - 用途：定义 schema 变更、数据迁移策略、回滚方案、兼容性分析
@@ -115,6 +119,10 @@
 - **agent_skill** - Agent 技能定义
   - 路径：`agent/agent_skill/starter.md`
   - 用途：定义 Agent 技能的输入/输出契约、处理流程、权限边界
+
+- **skill_test_plan** - 技能测试方案
+  - 路径：`agent/skill_test_plan/starter.md`
+  - 用途：定义绑定 `skill-family-test` 的技能能力测试方案、边界划分与实测收据要求
 
 - **prompt_packet** - Prompt Packet 上下文包
   - 路径：`agent/prompt_packet/starter.md`

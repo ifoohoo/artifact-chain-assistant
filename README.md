@@ -237,6 +237,12 @@ override, compact query, fallback behavior, and `PLUGIN_ROOT` discovery, see
   claims and cross-repo lineage locks), read-only offline reading bundle generation
   (`scripts/lib/artifact-reading.mjs`), and headless graph/lock snapshots plus `skill-family-studio`
   delegation (`scripts/lib/artifact-workbench.mjs`).
+- **Pluggable Profile Packs, Semantic Change Triage & AI First-Round Dual-Check** — supports
+  composable domain profile packs (`skill-family` L1→L2 with `skill-family-test`, `software-engineering`
+  Web/API/CLI/desktop with `e2e-test`, and `portfolio-governance`), read-only semantic change triage
+  (`artifact-graph triage` / `impact --triage`) to skip redundant downstream re-review on pure prose
+  polish, and the three-beat background AI first-round dual-check workflow (deterministic script
+  checks + isolated read-only subagent semantic self-review + consolidated remediation).
 - Git hook templates and installers are host-independent. Git hooks and CI are the hard gates;
   host-specific skills and hooks only provide assistant guidance.
 
@@ -244,13 +250,13 @@ override, compact query, fallback behavior, and `PLUGIN_ROOT` discovery, see
 
 | Plugin | Runtime | Install |
 | --- | --- | --- |
-| `artifact-chain-assistant` 1.2.4 | `artifact-graph` 1.2.4 | `pnpm add -D artifact-graph@1.2.4` |
+| `artifact-chain-assistant` 1.3.0 | `artifact-graph` 1.3.0 | `pnpm add -D artifact-graph@1.3.0` |
 
 ## Install
 
 ```bash
 # Runtime (required)
-npm install --save-dev artifact-graph@1.2.4
+npm install --save-dev artifact-graph@1.3.0
 ```
 
 ```bash
@@ -272,7 +278,7 @@ codex plugin add artifact-chain-assistant@artifact-skill-set
 
 > **Marketplace note**: `ifoohoo/artifact-skill-set` is an external independent marketplace. The
 > plugin payload is still published from `ifoohoo/artifact-chain-assistant`. The marketplace entry
-> must publish and enable `artifact-chain-assistant` 1.2.4 before the install commands above will
+> must publish and enable `artifact-chain-assistant` 1.3.0 before the install commands above will
 > succeed.
 
 ```text
@@ -303,7 +309,7 @@ For the full installation guide, quick start, Agent prompts, and clone onboardin
 
 ## Quick Start
 
-1. Install plugin 1.2.4 (above) and runtime: `pnpm add -D artifact-graph@1.2.4`.
+1. Install plugin 1.3.0 (above) and runtime: `pnpm add -D artifact-graph@1.3.0`.
 2. Run `artifact-graph doctor --root . --format json` to verify the runtime.
 3. For first-time setup, use the bootstrap skill.
 4. For daily work, use the maintainer skill.

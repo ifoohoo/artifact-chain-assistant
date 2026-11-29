@@ -2,7 +2,7 @@
 
 # 制品作者与审阅者的方法选择
 
-P0 或未迁移路径沿用原公开入口。codex 和 claude-code 的 P1 在制作或审阅任何工作前，必须先按本方法选择实际提供方；其他宿主保持原合同，不扩大 P1 承诺。
+P0 或未迁移路径沿用原公开入口。所有具备方法注册表（Registry）解析与独立只读子会话能力的宿主（包括 Google Antigravity［AGY］、DeepSeek Harness［DSH］、Claude Code、Codex、Kimi Code、Qoder 等）在制作或审阅任何工作前，必须先按本方法选择实际提供方，不以单一或少数宿主划界。
 
 ## 读取原选择
 
@@ -21,7 +21,7 @@ P0 或未迁移路径沿用原公开入口。codex 和 claude-code 的 P1 在制
 
 ## 专有作者与调用点
 
-先读取项目原采用记录、明确选定的 catalogs，以及 `agent-methods/project.yaml` 的 `entries`、`overrides` 与 `disabled`。使用 Registry 0.2.0 的 `buildEffectiveIndex` 构建有效索引，再由 `queryEffectiveIndex` 查询唯一候选，最后用 `resolveEntry` 严格解析。解析时传入实际 `host`、对应提供方的 `pluginRoots`、`projectRoots` 和 `strictProvider:true`，仅 `verified` 后调用。`resolveEntry` 可在内部执行 `verifyProvider`，无需重复验证。`codex` 与 `claude-code` 的 P1 路径采用此规则，P0 或未迁移路径沿用原合同。
+先读取项目原采用记录、明确选定的 catalogs，以及 `agent-methods/project.yaml` 的 `entries`、`overrides` 与 `disabled`。使用 Registry 0.2.0 的 `buildEffectiveIndex` 构建有效索引，再由 `queryEffectiveIndex` 查询唯一候选，最后用 `resolveEntry` 严格解析。解析时传入实际 `host`、对应提供方的 `pluginRoots`、`projectRoots` 和 `strictProvider:true`，仅 `verified` 后调用。`resolveEntry` 可在内部执行 `verifyProvider`，无需重复验证。所有具备 Registry 解析与独立只读子会话能力的宿主（如 Google Antigravity［AGY］、DeepSeek Harness［DSH］、Claude Code、Codex、Kimi Code、Qoder 等）的 P1 路径均采用此规则，P0 或未迁移路径沿用原合同。
 
 四类专有制作使用 `author` 查询，通用制作仍使用 `generate`，审阅仍使用 `review`。查询域为 `domain=artifact`，对应关系如下：
 - `requirement / author` → `artifact.requirement.manage`（默认 `artifact-chain-requirements`）

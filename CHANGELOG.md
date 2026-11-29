@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 1.3.0
+
+### Added
+
+- Added pluggable domain profile pack onboarding and multi-profile composition support (`skill-family` L1→L2 progression with `skill-family-test` binding, `software-engineering` Web/API/CLI/desktop profiles with `e2e-test` mounting, and `portfolio-governance`).
+- Added semantic change triage workflows (`artifact-graph triage` / `impact --triage`) so pure Chinese prose polish avoids redundant downstream re-review while contract or rule edits prompt targeted synchronization.
+- Standardized the background AI first-round dual-check 3-beat workflow across authoring and review skills: deterministic script validation, isolated read-only subagent semantic self-review, and consolidated remediation before human sign-off.
+- Added first-class `user-story` traceability integration and Chinese GWT scenario normalization across the self-dogfooding artifact chain.
+
+### Changed
+
+- Synchronized `artifact-chain-assistant` and `artifact-graph` installation coordinates and standalone documentation site content at `1.3.0`.
+
 ## 1.2.4
 
 ### Changed

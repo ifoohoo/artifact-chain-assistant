@@ -1,245 +1,43 @@
 ---
 name: artifact-chain-bootstrap
-description: Use when a target project is adopting artifact-chain-assistant, after reading INSTALL.md, or when making project-level configuration decisions — artifact type trimming, artifact-graph.config.yaml contract content, version-lock bootstrap decisions, and full project workflow sections in AGENTS.md/CLAUDE.md. Mechanical install steps (CLI install, Git hook install, minimal AGENTS.md trigger block) belong to artifact-chain-setup (D-ACA-31).
+description: 当目标项目需要首次建链、迁移修复制品链配置或做出项目级治理决策（如选择领域画像包、裁剪制品类型、编写 artifact-graph.config.yaml 合同、版本锁基线决策及完善 AGENTS.md/CLAUDE.md 工作流章节）时使用；安装 CLI、安装 Git 钩子和注入极简触发块等机械步骤由 artifact-chain-setup 负责。
 ---
 
-# artifact-chain-bootstrap
+# artifact-chain-bootstrap — 项目级制品链建链与配置引导
 
 <!-- @scenario S-07 @feature ACA6 -->
 
-## Purpose
+## 一、适用场景与不做边界
 
-Guide a target project through first-time artifact-chain setup. This skill is opt-in: use it for
-initialization, migration, or repair of project setup, not for routine feature work.
+- **适用场景**：引导目标项目完成首次制品链配置、历史配置迁移、版本升级后的定义维护，或配置损坏时的结构修复。
+- **不做边界**：
+  - 本技能属于按需启用的配置引导入口，不用于常规日常功能研发（日常刷锁与审计请用 `artifact-chain-maintainer`）。
+  - 机械安装步骤（从 `compatibility.json` 安装 `artifact-graph` CLI、安装/更新 Git 钩子、向 `AGENTS.md` 注入极简触发块、建立 `CLAUDE.md` 薄指针）归属 `artifact-chain-setup`，本技能不重复执行机械安装逻辑。
+  - 绝不把项目制品或版本锁搬入插件目录，绝不硬编码本机绝对 CLI 路径。
+  - 绝不整文件覆盖已有的 `AGENTS.md`、`CLAUDE.md` 或 `artifact-graph.config.yaml`，只做经审查的最小补丁（Patch）。
+  - 未经用户针对当前任务明确批准，绝不执行 `artifact-graph version-lock bootstrap --force`。
+  - 无配置项目仍可直接用 `artifact-chain-requirements` 收集和查询需求，不要为了记下原始想法强迫用户先完成建链。
+  - 当目标项目自身的协作规则比本技能更严格时，以项目自身约定为唯一权威来源。
 
-## Non-Negotiables
+## 二、核心对象与输入输出契约
 
-- Do not move project artifacts into the plugin.
-- Do not hard-code machine-local CLI paths.
-- Do not overwrite existing `AGENTS.md`, `CLAUDE.md`, or `artifact-graph.config.yaml`; patch them.
-- Do not run `artifact-graph version-lock bootstrap --force` without explicit user approval.
-- Treat project instructions as the source of truth when they are stricter than this skill.
+- **输入对象**：
+  - 项目根定位：`git rev-parse --show-toplevel` 或用户显式指定的目录。
+  - 插件随包参考与模板：`../../INSTALL.md`、`../../EXTENDED-ARTIFACT-CATALOG.md`（或中文版 `../../EXTENDED-ARTIFACT-CATALOG.zh-CN.md`）、`templates/core/<type>/` 与 `templates/extended/<category>/<type>/`。
+  - 目标项目既有资产：`AGENTS.md`、`CLAUDE.md`、`README.md`、`artifact-graph.config.yaml`、`artifact-profiles/project.yaml`、`artifacts/**`、`src/**`、`test/**` 及构建/包清单。
+  - 公开清单来源：`artifact-graph/project-artifact-profiles`（`schema_version: "1.0"`）。读取清单仅作推荐参考，不自动启用任何类型；若子路径缺失或 `schema_version` 不为 `"1.0"`，仅暂停依赖清单的推荐路径，不回退到复制表，并保留项目已有自定义类型。
+- **可插拔领域画像包（Domain Profile Packs）与项目形态**：
+  结合项目真实业务形态与证据，在三类领域画像包及具体工程形态间按需裁剪：
+  - **`skill-family`（技能族研发画像）**：面向智能体技能族、插件或规范工程（对应形态 `skill-plugin`），通常启用共同最小三项（`feature`、`scenario`、`design`）及类别标准（`agent_skill`、`skill_test_plan`），仅当本地存在钩子、提示包或浏览器端到端链路证据时按条件启用 `hook_policy` / `prompt_packet` / `e2e_test`；专业规范语义与符合性判断归属 Audit，本助手仅协助配置、模板与通用图检查接入，不复制规范、不自建第二套锁或图。
+  - **`software-engineering`（软件工程研发画像）**：面向文档/规划仓、CLI/库（`cli-library`）、Web/API 服务（`web`）、企业级 JVM/Spring 服务及桌面/全栈应用（`desktop`）。从共同最小三项起步，仅在本地存在真实源码/配置证据时按需启用 `cli_contract`、`api_contract`、`data_contract`、`integration_contract`、`batch_job_contract`、`database_migration`、`security_review`、`performance_budget`、`deployment_manifest`、`runbook`、`ui_contract`、`ipc_contract` 等扩展类型。
+  - **`portfolio-governance`（多仓高阶规划治理画像）**：面向父工作区、多仓统筹或发布治理仓，在共同最小基础上结合本地发布与分配证据启用 `decision`、`spec`、`release_policy`、`publish_skill`、`oss_compliance` 等，并可接入 `portfolio-allocations.json` / `upstream-bindings.json` 跨仓互锁。
+- **输出契约**：
+  - 经授权修改或生成的项目文件：`artifact-graph.config.yaml`、`artifact-profiles/project.yaml`、`artifacts/templates/**`、`artifacts/README.md`、`AGENTS.md` / `CLAUDE.md` 补丁、初始版本锁（如适用）。
+  - 结构化交付报告（须遵循价值叙事五维：业务目的、项目价值、链路价值、风险变化、验证证据，并列出形态与画像选择理由、启用/暂缓类型与触发条件、改动文件、精确校验命令与结果、版本锁处置状态以及启用 Git 钩子前的剩余人工决定）。
 
-## Discovery
+### Config Guidance（配置基线与规则）
 
-1. Find the project root with `git rev-parse --show-toplevel` or the user's explicit path.
-2. Read `../../INSTALL.md` relative to this `SKILL.md`.
-3. Inspect existing `AGENTS.md`, `CLAUDE.md`, `README.md`, `artifact-graph.config.yaml`, `artifacts/**`, `src/**`, `test/**`, and package/workspace files.
-4. Run compatibility pre-check: `node <plugin-root>/scripts/doctor.mjs --root <project-root> --format json`。
-   - Locate `compatibility.json` and `<plugin-root>/scripts/doctor.mjs` relative to this `SKILL.md`; the plugin root is two levels above the skill file.
-   - Do not hardcode machine-local absolute paths; always resolve from the skill's plugin root.
-   - If doctor reports `cli_not_found` or `version_mismatch`, fix the dependency before proceeding.
-5. Run `artifact-graph --help` and `artifact-graph doctor --root <root> --format json` if the CLI is available.
-6. Classify the project shape before writing config. For extended type decisions, read
-   `../../EXTENDED-ARTIFACT-CATALOG.md` and only copy templates from `../../templates/extended/**`.
-
-## Project Shape And Trimming Rules
-
-Use only artifact types that have stable local sources.
-
-The published lists live in `artifact-graph/project-artifact-profiles` (`schema_version` `1.0`).
-Graph owns `common_minimum` and approved `project_standards`. This assistant reads that JSON
-through the resolved artifact-graph package, then checks registration, starter templates, and
-methods. If the subpath is missing or `schema_version` is not `1.0`, report the gap and pause
-only list-dependent recommendations; do not fall back to a copied STAGE/SHAPE table.
-
-The assistant may maintain a broad reusable catalog of templates, but bootstrap must enable a small
-project-specific profile. Treat extended artifact types as opt-in starter guidance, not
-global policy. Reading the published lists does not enable types.
-
-**Starter Templates**: The plugin provides starter templates for extended types in
-`templates/extended/`. These are onboarding guidance, not project authority. After bootstrap,
-projects should copy relevant templates to `artifacts/templates/` and customize them locally.
-
-| Project shape | Start from published lists | Usually defer |
-| --- | --- | --- |
-| Docs/planning repo | common minimum `feature`, `scenario`, `design`; add `decision` when a choice must be traced | `test`, `e2e_test` until trace comments/tests exist |
-| TypeScript library or CLI (`cli-library`) | common minimum; add `cli_contract` only when CLI/API docs exist | capability types without local evidence |
-| API service (`web`) | common minimum; add `api_contract` and `data_contract` only when local contract files exist | `ui_contract`, `ipc_contract` |
-| Enterprise Java/Spring or JVM service | common minimum; add `api_contract`, `data_contract`, `integration_contract`, `batch_job_contract`, `database_migration`, `security_review`, `performance_budget`, `deployment_manifest`, or `runbook` only from local evidence | `ui_contract`, `ipc_contract`, agent-specific artifacts |
-| Desktop or full-stack app (`desktop`) | common minimum; add `ui_contract`, `ipc_contract`, `api_contract`, or `data_contract` only from local evidence | custom entities until registry format is stable |
-| Agent or plugin toolkit (`skill-plugin`) | common minimum plus skill-plugin standard `agent_skill`, `e2e_test`; add `hook_policy` or `prompt_packet` only when local hook/prompt files exist | release governance types unless this project owns releases |
-| Parent or release governance repo | common minimum; add `release_policy`, `publish_skill`, or `oss_compliance` only when local release files exist | product UI/API contracts |
-| Existing mature artifact repo | types already present in `artifacts/**` | any type without templates or ID rules |
-| Small project trying artifact-chain for the first time | common minimum `feature`, `scenario`, `design` | everything else until useful |
-
-Prefer a small correct graph over a large noisy one. Add more types only after the project has
-templates, ID patterns, and review rules for them. See `../../EXTENDED-ARTIFACT-CATALOG.md` for
-per-type recommended paths, ID patterns, lifecycle rules, and review checkpoints.
-
-### 形态与采用阶段的实际就绪度
-
-把项目实际证据归到一种形态：`cli-library`、`web`、`desktop` 或 `skill-plugin`；再选当前阶段：`initial`（初建）、`legacy-backfill`（存量补档）或 `daily-iteration`（日常迭代）。候选来自 Graph 公开清单。共同最小三项 `feature`、`scenario`、`design` 始终可见，但可见不等于已启用。只有 `skill-plugin` 另有类别标准 `agent_skill` 与 `e2e_test`。阶段项按生命周期出现：`requirement` 在 `initial` 与 `daily-iteration`；`spec` 只在 `daily-iteration`；`decision` 在三个阶段都出现。接口、钩子、提示和发布类按能力出现。阶段项和能力项都只是候选，配置、profile 或用户明确选择之前不得启用。共同最小或技能族标准还没采用时，必须在结果里看得见。运行同一个只读计算入口：
-
-```bash
-node <plugin-root>/scripts/check-workflow-profile.mjs \
-  --root <project-root> \
-  --project-shape <cli-library|web|desktop|skill-plugin> \
-  --adoption-stage <initial|legacy-backfill|daily-iteration> \
-  --types <explicitly-selected-type,...> \
-  --format json
-```
-
-`--types` 只传用户已经明确选择、但还没写入配置或 profile 的类型；没有这种选择时省略。形态只产生候选，不证明项目已经有对应能力。库没有 CLI、静态 Web 没有 API、技能插件没有 hook 时，把相应契约留在 `candidate_types`，不要要求补齐。项目已有配置或方法绑定里的额外类型必须保留。公开清单读不到，或 `schema_version` 不是 `1.0` 时，只暂停依赖清单的推荐路径，不回退复制表；已有额外类型仍保留。以检查结果为准：
-
-- `profile_contract` 说明公开清单是否读到、`schema_version` 是否为 `1.0`；读不到或版本不兼容时只暂停清单推荐，不回退复制表。它不充当 `registration.ready` 的开关。
-- `candidate_types` 列出共同最小、类别标准、阶段项、能力项和项目追加，并用 `applicability` 区分来源；`enabled` 只在有效配置、已有 profile 或明确选择时为 true。
-- `missing_standard_types` 列出尚未采用的共同最小或技能族标准项。读清单成功不能当成已经采用。它和 `gaps` 分开看。
-- `enabled_types` 只包含有上述依据的候选，候选本身不算缺口。
-- `registration.ready` 同时检查有效类型、ID 模式、路径声明和目录。
-- `candidate_types[].template_available` 只表示插件候选 starter 是否存在。有显式 generate 映射时，`artifacts[].template.ready` 与 `path` 反映该映射里实际选中且全部可用的模板：缺失、空映射、部分可用或非法路径时 `ready` 为 false、`path` 为 null，不回退插件 starter。没有映射时沿用既有捆绑模板观察，不宣称已经检查项目专属模板。worker 缺失与模板可用分开判断。
-- `methods.generate` 与 `methods.review` 复用当前 workflow profile 解析结果；需求/SPEC 的直接制作入口标为 `bundled-skill`，没有审阅方法时如实报告缺口。
-- `project_specific_method_ready` 只在实际解析到 `project-worker` 时为 true；`bundled-skill`、`public-worker` 和 `project-worker` 分开报告。
-- `gaps` 给出当前组合缺少的目录、模板或方法。清单可读不能掩盖模板或方法未就绪。
-
-无配置项目仍能用 `artifact-chain-requirements` 把想法保存到 `artifacts/requirements/`。不要为了收集需求先强迫用户完成 bootstrap；需要把需求纳入图、建立当前制品或运行专业方法时，再按这里的结果补最小配置。
-
-### Skill-family specification adoption
-
-When the target is an agent, plugin, or skill-family project, keep professional specification
-adoption separate from generic graph setup:
-
-- Use only a specification source explicitly selected by the user, readable by the current task, and
-  identified by a verifiable revision. A private Audit specification may be adopted when the user
-  selects it and its current working-copy bytes are identified by a verifiable digest. Treat a source
-  repository HEAD only as the repository baseline unless the selected files are tracked at that
-  commit. Private location alone does not authorize trusting an arbitrary source.
-- If the selected source is missing, unreadable, or has no verifiable commit or working-copy digest,
-  pause only that professional judgment and do not report a target violation. If an integration
-  specifically requires a published public contract, its absence blocks only that public-dependency
-  path; it does not block an authorized private-reference adoption.
-- Let Audit own skill-family artifact semantics and applicability. This assistant helps adopt the
-  selected types, paths, identifiers, templates, and references. `artifact-graph` validates generic
-  graph structure, relations, versions, freshness, and impact; configuration readiness does not prove
-  professional conformance.
-- Reference the selected specification and record the locally adopted scope in the target project's
-  artifact catalog. Do not copy the specification, create a parallel specification lock, or introduce
-  a second graph solely for adoption.
-- Governance checks consume static source material and existing result records. They do not launch
-  target tests, builds, validators, hooks, or business workflows. Authorized authoring, repair, and
-  professional-provider work keeps its existing execution contract.
-- Reuse an explicit authorization already given for the same project and exact writes. Ask again only
-  if bootstrap discovers a new target, action, overwrite, or external effect.
-
-### Enterprise Java/Spring/JVM Service Case Study
-
-For enterprise Java/Spring Boot projects delivering digital business capabilities (order fulfillment, customer management, financial reconciliation), the delivery chain follows these phases:
-
-**Phase 1: Requirements & Scenarios**
-- `feature`: Business goals and acceptance criteria (e.g., `F-001-订单履约流程`)
-- `scenario`: Behavior scripts (e.g., `S-001-订单创建场景`, `S-002-订单支付场景`)
-- `decision`: Technical decisions (e.g., `D-001-采用事件驱动架构`)
-
-**Phase 2: Design & Contracts**
-- `design`: System architecture and component interaction (e.g., `design-order-fulfillment`)
-- `api_contract`: REST/Message contracts (e.g., `API-001-订单服务REST接口`)
-- `data_contract`: Data model and contracts (e.g., `DATA-001-订单数据模型`)
-- `integration_contract`: External system integration (e.g., `INT-001-支付网关集成`)
-
-**Phase 3: Implementation & Verification**
-- `database_migration`: Schema changes (e.g., `MIG-20260709-001-创建订单表`)
-- `batch_job_contract`: Batch processing (e.g., `BATCH-001-日终对账作业`)
-- `test`: Unit and integration tests
-- `e2e_test`: End-to-end verification (e.g., `TC-001-订单端到端测试`)
-
-**Phase 4: Security & Performance Review**
-- `security_review`: Threat modeling and security audit (e.g., `SEC-001-订单服务安全审查`)
-- `performance_budget`: Performance targets and monitoring (e.g., `PERF-001-订单服务性能预算`)
-
-**Phase 5: Deployment & Release**
-- `deployment_manifest`: K8s/deployment config (e.g., `DEP-001-订单服务K8s部署清单`)
-- `runbook`: Operations manual (e.g., `RUN-001-订单服务运维手册`)
-
-**Phase 6: Post-Release Traceability**
-- Version lock refresh: `artifact-graph version-lock refresh --all --format markdown`
-- Validation: `artifact-graph validate --root . --warning-only`
-- Audit: `artifact-graph version-lock audit --root . --strict-missing-lock`
-- Production verification: monitoring metrics, logs, alerting configuration
-
-**Traceability Example**:
-```
-F-001 (feature)
-  ├─ S-001 (scenario)
-  ├─ S-002 (scenario)
-  └─ D-001 (decision)
-
-API-001 (api_contract)
-  ├─ related_features: [F-001]
-  ├─ related_decisions: [D-001]
-  └─ @api_contract API-001 (in Controller.java)
-
-DATA-001 (data_contract)
-  ├─ related_features: [F-001]
-  └─ MIG-20260709-001 (database_migration)
-```
-
-**Completion Gate**:
-1. `mvn clean test` passes
-2. `mvn clean package` passes
-3. `artifact-graph validate --root . --warning-only` has no warnings
-4. `artifact-graph version-lock audit --root . --strict-missing-lock` passes
-5. Security review and performance budget artifacts status is approved
-6. Deployment manifest and runbook artifacts status is ready
-
-**Evidence for Extended Types**: Enable extended types only when:
-- `api_contract`: OpenAPI/Swagger spec files exist in `src/main/resources/static/` or similar
-- `data_contract`: JPA/Hibernate entity files or database schema docs exist
-- `integration_contract`: Feign/RestTemplate clients or message consumers exist
-- `batch_job_contract`: Spring Batch job configurations or `@Scheduled` methods exist
-- `database_migration`: Flyway/Liquibase migration files exist in `src/main/resources/db/migration/`
-- `security_review`: Spring Security configurations or security-related code exists
-- `performance_budget`: Performance test scripts or monitoring configurations exist
-- `migration_plan`: Migration planning documents, architecture evolution docs, or system transition plans exist
-- `deployment_manifest`: Dockerfile, K8s manifests, or Helm charts exist
-- `runbook`: Operations documentation or runbook files exist
-
-## 首次采用
-
-无配置时才走这条路径。先只读运行 `check-workflow-profile.mjs`，无配置也保留未采用与方法缺项的真实结果。候选推荐、项目选择和有效扫描范围分别核对，不把推荐清单自动启用。
-
-1. 从当前实际解析到的已发布 Graph 包读取 `artifact-graph/project-artifact-profiles`，核对来源版本及 `schema_version`。现行清单为 `1.0`。共同最低推荐、项目类型标准和条件项只是选择依据。结合本项目真实交付、阶段和需求决定采用或暂缓，保留原有自定义类型。
-2. 无配置时运行 `artifact-graph init --root <project-root>` 生成起点，再按项目选择调整。已有配置只作必要补丁，不整文件覆盖。
-3. 填入实际扫描路径、ID、状态与关系，建立所选类型目录。`loadConfig` 合并内置类型和项目覆盖：省略类型键不会删除内置扫描；需要停用某内置路径时，在对应类型显式配置 `paths: []`，然后重新读取有效配置。`allowedEdges` 沿现有语义：空表使用内置默认，非空表是完整白名单。状态列表替换时保留仍需使用的状态。
-4. 只为新采用的类型，或项目选定但缺失的模板，初始化本地模板。来源路径包含分类层：核心类型用 `templates/core/<type>/`，扩展类型用 `templates/extended/<category>/<type>/`，例如 `templates/extended/agent/agent_skill/` 和 `templates/extended/contracts/cli_contract/`。复制所选 starter 与 checklist 到项目本地后，再绑定本地文件。已有且有效的项目内路径不搬迁。不用上游副本整目录覆盖。
-5. 在 `artifact-profiles/project.yaml` 绑定本地文件。沿用现有领域名，例如 feature 对应 prd-feature、scenario 对应 scenario-script、design 可对应 design-spec。没配置专属 worker 时可用既有 public-worker，不为了通过就绪检查虚构项目 worker。requirement 与 SPEC 保留已有需求入口和完整 SPEC 职责，不为了绑定本地模板改成通用复制任务。
-6. 在已有 `artifacts/README.md` 记录实际来源、项目选择、裁剪理由、阶段要求、暂缓项及再考虑条件。更新本地工作约定。
-7. 运行 Graph 配置与制品校验、方法资源检查。无历史锁且已核对初始关系时，才用既有 `version-lock bootstrap`。不得运行 `artifact-graph version-lock bootstrap --force`。最后 `version-lock audit --strict-missing-lock`。
-8. Git hook 安装仍由 `artifact-chain-setup` 承接。初始化成功只说明定义及方法已就位，本次必要正文仍须实际补齐并评审。
-
-下面只示例 feature 的现有 profile 接线，不是全项目完整配置：
-
-```yaml
-schema_version: 1
-project:
-  id: sample-skill-family
-  language: zh-CN
-workflows:
-  generate:
-    prd-feature:
-      templates:
-        - artifacts/templates/feature/starter.md
-  review:
-    prd-feature:
-      checklists:
-        - artifacts/templates/feature/review-checklist.md
-```
-
-调用检查时传入实际项目根、形态与阶段，例如 `node <plugin-root>/scripts/check-workflow-profile.mjs --root <project-root> --project-shape skill-plugin --adoption-stage initial --format json`。该 JSON 的 status 不是正文充分性。
-
-## 已有定义维护
-
-触发条件是需求暴露的表达缺口、项目主动采纳的规范变更、真实使用中的缺陷，或维护者选定的上游推荐。上游发版只提供对比来源，不强制更新项目。`spec-author` 只判断是否衔接并读取实际结果，不强制重跑本流程。形态或阶段实际变化时才重新判定；不一律跳过形态核对，也不一律拒绝复制所选缺失模板。
-
-1. 读取当前本地文件和本次选定的新来源。旧采用来源可核验时，比较原采用版本、当前本地、选定新版本。旧来源缺失时，只报告当前本地与新来源的可见差异，不虚称三方合并，也不宣称可自动恢复定制历史。
-2. 每项写明当前值、新建议、项目实际需求、拟改文件、是否影响已有制品，以及保留、选择性合入、暂缓或不适用。展示差异后再在授权写集内做最小变更。不整体覆盖。
-3. 示例：早期设计模板只有“目标、职责、验收”，项目后来自行增加“恢复步骤”。选定上游新增“兼容影响”且本次变更涉及兼容性时，把“兼容影响”及对应清单合入本地模板，同时保留“恢复步骤”，再更新相关正文并重新评审。上游移除某章节，不删除项目仍在使用的部分。
-4. 新增已选类型时补配置、目录、本地模板、清单和方法映射。已有类型只更新相关部分。身份拆分、路径迁移或重编号衔接现有 `artifact-chain-restructure`，不另写批量替换器。
-5. 模板更新不自动重写所有历史正文。按本次需求和阶段约定识别受影响内容，保留历史事实。修改后重读实际文件，核对有效扫描范围、模板资源和生成/评审接线。已有定义变化使用 `version-lock refresh --all`；只有日常正文变化才用 changed-only。最后严格审计。不得 `bootstrap --force`。
-6. 在 `artifacts/README.md` 更新采用记录。结论说明已生效改动、未改项、剩余缺口及其影响。缺口已阻断本次必要表达时，不得以暂缓为由继续输出 SPEC。无影响的新推荐可以暂缓，但不因此裁掉真实需求。他处迭代已经生效时读取该结果，不在当前流程重跑。
-
-## Config Guidance
-
-Generate config from evidence. Common path patterns:
+基于本地证据生成或补丁 `artifact-graph.config.yaml`，常见配置基线如下：
 
 ```yaml
 types:
@@ -313,15 +111,10 @@ context:
   universal_baseline: false
 ```
 
-`allowedEdges` is required on an existing config. `[]`, `null`, or a YAML empty value adopts Graph's built-in default table. A non-empty list replaces that table and is a strict from/to/kind whitelist. Derive the project list from types, `relationSemantics`, and real artifact frontmatter in this project. Do not dump every scanned edge, and do not copy the default table and call it a project analysis. Keep unrelated fields. `forbiddenEdges` still wins.
-
-Keep existing project-specific custom types. For a built-in type not selected for adoption, explicitly retain its type key and set `paths: []` to disable default scanning; omitting the key would otherwise restore the Graph's default scan paths. A new optional candidate that has never been selected or configured may remain absent.
-The relation direction is child to parent: a child uses `parent_requirement` to point to a parent
-with the same `requirement_level`, while a development requirement uses `derived_from` to point to
-one or more source requirements. `derived_from` is an array-valued relation field and remains available in
-raw frontmatter; do not misdeclare it as a scalar `extraFields` value.
-
-Example config additions when evidence supports the four common ops/domain types:
+- **`allowedEdges` 规则**：已有配置必须保留 `allowedEdges`；设为 `[]`、`null` 或 YAML 空值将沿用内置默认边表；非空列表则完全替换默认表作为严格的 `from/to/kind` 白名单（应依据项目类型、`relationSemantics` 与真实 frontmatter 推导，不得把默认表直接复制冒充项目分析，且 `forbiddenEdges` 始终优先）。
+- **内置扫描停用与扩展类型追加**：`loadConfig` 会合并内置类型与项目覆盖，因此省略类型键不会删除内置扫描；若需停用某个未采用内置类型的默认扫描，须显式保留该类型键并配置 `paths: []` 后重新读取有效配置；从未配置过的新可选候选可保持省略。
+- **需求关系方向**：子需求通过 `parent_requirement` 指向同级父需求（`decomposes`）；开发需求通过数组字段 `derived_from` 指向一条或多条来源需求（`derives-from`），切勿把 `derived_from` 误声明为标量 `extraFields`。
+- **常见工程扩展类型参考**（仅当本地存在真实文件/目录证据时启用，切勿为“未来计划”提前开启）：
 
 ```yaml
   database_migration:
@@ -339,135 +132,106 @@ idPatterns:
   migration_plan: "^MPLAN-\\d+$"
 ```
 
-**Important**: Do not add these types to config unless local evidence exists (see Evidence for
-Extended Types section above). The examples above are reference patterns; adjust paths and ID
-patterns to match your project's conventions. Consult `../../EXTENDED-ARTIFACT-CATALOG.md`
-for the per-type recommended path pattern, ID pattern, and lifecycle rules before adding them to
-config. The catalog's "Bootstrap 裁剪策略" section defines the evidence-based rules: enable an
-extended type only when the corresponding local files or directories exist, not when they are merely
-planned.
+### `AGENTS.md` 完整工作流章节补丁内容
 
-## `AGENTS.md` Patch Content
+若 `artifact-chain-setup` 已在 `AGENTS.md` 注入极简触发块，bootstrap 应通过经审查的补丁将其原地扩展为完整章节，避免重复段落：
 
-The project should record:
+- 声明项目使用 `artifact-chain-assistant` 与 `artifact-graph`，且制品源码与版本锁文件保存在项目本地。
+- 统一调用 `artifact-graph ...`，严禁硬编码本机绝对 CLI 路径。
+- 明确 `artifact-graph.config.yaml` 为制品链契约，并保持 `artifacts/traceability-version-lock.json` 纳入 Git 追踪与审阅。
+- 实施前组装上下文命令：`artifact-graph context --root <project-root> --<type> <ID> --mode implementation`。
+- 变更后刷新版本锁命令：`artifact-graph version-lock refresh --changed-only --staged --format markdown`。
+- 完成门检查：`artifact-graph validate --root <project-root> --warning-only` 与 `artifact-graph version-lock audit --root <project-root> --strict-missing-lock`。
+- 明确 `version-lock bootstrap --force` 须经用户明确批准。
+- 要求交付报告遵循价值叙事五维清单（业务目的、项目价值、链路价值、风险变化、验证证据）。
 
-- `artifact-chain-assistant` and `artifact-graph` are used.
-- Artifact sources and lock files remain project-local.
-- Use `artifact-graph ...`, never a machine-local absolute CLI path.
-- `artifact-graph.config.yaml` is the artifact-chain contract.
-- Keep `artifacts/traceability-version-lock.json` committed and reviewed.
-- Context command before implementation:
-  `artifact-graph context --root <project-root> --<type> <ID> --mode implementation`.
-- Refresh command after relevant changes:
-  `artifact-graph version-lock refresh --changed-only --staged --format markdown`.
-- Completion checks:
-  `artifact-graph validate --root <project-root> --warning-only` and
-  `artifact-graph version-lock audit --root <project-root> --strict-missing-lock`.
-- `bootstrap --force` requires explicit user approval.
-- **Value Narrative**: L1/L2/L3 completion reports must explain business purpose, project value,
-  chain value, risk changes, and verification evidence — not just what was done. See the AGENTS.md
-  value narrative rules template in INSTALL.md for the full 5-dimension checklist.
+## 三、分步工序与脚本/子智能体分工
 
-## Output Contract
+### 阶段 1：前置盘点与形态/就绪度只读探测（确定性脚本 + 主控）
 
-When finishing bootstrap, report. Every bootstrap report must follow the **value narrative rules** from
-AGENTS.md: do not just list what was done; explain why it matters to the project.
+1. 确定项目根，阅读项目已有规则文件及 `../../INSTALL.md`、`../../EXTENDED-ARTIFACT-CATALOG.md`。
+2. 从当前技能所在插件根定位 `<plugin-root>/scripts/doctor.mjs`，执行兼容性预检：
 
-### What Was Done
+```bash
+node <plugin-root>/scripts/doctor.mjs --root <project-root> --format json
+```
 
-- project shape classification and the rationale (e.g., "TypeScript library → enabled feature,
-  decision, design, test; deferred scenario because no scenario scripts exist");
-- selected artifact types and the evidence for each;
-- deferred extended types and the evidence condition that would trigger future enablement;
-- files created or modified;
-- exact validation commands and results;
-- whether version lock was bootstrapped, refreshed, or left unchanged;
-- remaining manual choices before enabling Git hooks.
+   - 若报 `cli_not_found` 或 `version_mismatch`，先按 `artifact-chain-setup` 修复依赖后再继续；CLI 可用时再运行 `artifact-graph --help` 与 `artifact-graph doctor --root <project-root> --format json`。
+3. 归类项目形态（`cli-library`、`web`、`desktop`、`skill-plugin`）与当前采用阶段（`initial` 初建、`legacy-backfill` 存量补档、`daily-iteration` 日常迭代），并运行统一度量脚本读取 `artifact-graph/project-artifact-profiles`（`schema_version: "1.0"`）计算真实就绪度：
 
-### Value Narrative (价值叙事)
+```bash
+node <plugin-root>/scripts/check-workflow-profile.mjs \
+  --root <project-root> \
+  --project-shape <cli-library|web|desktop|skill-plugin> \
+  --adoption-stage <initial|legacy-backfill|daily-iteration> \
+  --types <explicitly-selected-type,...> \
+  --format json
+```
 
-- **业务目的**：这轮 bootstrap 解决了目标项目的哪个采用或维护问题（首次配置、迁移、修复）。
-- **项目价值**：它如何降低了目标项目的制品链采用门槛，或如何修复了现有链路的断点。
-- **链路价值**：它补齐了配置、AGENTS/CLAUDE 说明、版本锁、hooks 中的哪一段缺口。
-- **风险变化**：它消除了哪些配置风险；仍保留哪些需要后续人工决策的项目（如 deferred types 的启用时机）。
-- **验证证据**：用实际的 validate/audit 输出证明制品链完整性，而非仅叙述"配置完成"。
+   - `--types` 仅传入用户已明确选定但尚未写入配置的类型；形态本身只生成候选，不代表项目必须补齐缺失能力；项目原有配置或绑定中的自定义类型须原样保留。
+   - **就绪度字段解译铁律**：
+     - `profile_contract` 说明公开清单是否可读且为 `1.0`，它不是 `registration.ready` 的开关。
+     - `candidate_types` 按 `applicability` 区分来源，仅在有效配置、已有 profile 或明确选择时 `enabled: true`；`missing_standard_types` 列出尚未采用的共同最小或技能族标准项（与 `gaps` 分开看）。
+     - `registration.ready` 同时核对有效类型、ID 模式、路径声明与目录存在性。
+     - `candidate_types[].template_available` 只表示插件候选 starter 是否存在；若显式配置了 `generate` 映射，`artifacts[].template.ready` 与 `path` 反映该映射中实际选中且全部可用的模板，缺失、空映射、部分可用或非法路径时 `ready` 为 `false`、`path` 为 `null`，绝**不回退插件 starter**；无映射时沿用既有捆绑模板观察，worker 缺失与模板可用分开判断。
+     - `project_specific_method_ready` 仅在实际解析到 `project-worker` 时为 `true`，`bundled-skill`、`public-worker` 与 `project-worker` 分开报告。
+     - **该 JSON 的 status 不是正文充分性**，不可拿配置就绪顶替业务正文与评审。
 
-## Skill Collaboration Boundary
+### 阶段 2A：首次采用（无配置项目路径）
 
-### Division of Labor with artifact-chain-setup (D-ACA-31)
+无配置时先运行上述只读检查，保留真实缺项，做到**候选推荐、项目选择和有效扫描范围分别核对**，不把推荐清单直接当作已启用：
 
-`artifact-chain-setup` is the general install skill: read-only diagnosis, then a mechanical install
-plan, then user confirmation, then authorized execution, then re-verification. The mechanical steps
-— installing the `artifact-graph` CLI from `compatibility.json`'s `artifactGraph.installSpec`,
-installing/updating Git hooks, injecting the minimal `## Artifact Chain` trigger block into
-`AGENTS.md`, and creating the thin `CLAUDE.md` pointer — belong to setup, not bootstrap.
+1. 从当前实际安装的 `artifact-graph` 包读取 `artifact-graph/project-artifact-profiles`，结合真实交付物、领域画像包与阶段决定采用或暂缓，保留自定义类型。
+2. 无配置时运行 `artifact-graph init --root <project-root>` 生成起点，再按项目选择做局部补丁；已有配置只做最小补丁，不整文件覆盖。
+3. 填入扫描路径、ID 模式、状态与关系并建目录；利用 `paths: []` 显式停用未采用内置路径（记住：**省略类型键不会删除**内置扫描）。
+4. 只为新采用类型或选定后缺失的模板初始化本地模板：核心类型取自 `templates/core/<type>/`，扩展类型取自 `templates/extended/<category>/<type>/`（例如 `templates/extended/agent/agent_skill/` 与 `templates/extended/contracts/cli_contract/`）。复制到项目 `artifacts/templates/` 后绑定本地路径；**已有且有效的项目内路径不搬迁**，不整目录覆盖。
+5. 在 `artifact-profiles/project.yaml` 绑定本地模板与清单（如 `feature` → `prd-feature`、`scenario` → `scenario-script`、`design` → `design-spec`）。未配专属 worker 时可沿用 `public-worker`，不虚构项目 worker；`requirement` 与 `spec` 保持自身专有入口职责。
+   示例（仅展示 `feature` 接线）：
 
-Bootstrap keeps only the project-level decisions that require human judgment:
+```yaml
+schema_version: 1
+project:
+  id: sample-skill-family
+  language: zh-CN
+workflows:
+  generate:
+    prd-feature:
+      templates:
+        - artifacts/templates/feature/starter.md
+  review:
+    prd-feature:
+      checklists:
+        - artifacts/templates/feature/review-checklist.md
+```
 
-- artifact type trimming (project shape classification and evidence);
-- `artifact-graph.config.yaml` contract content (`types`/`paths`/`idPatterns`/`allowedEdges`);
-- version-lock bootstrap/refresh decisions, including any `bootstrap --force` approval;
-- the full workflow-methodology sections in `AGENTS.md`/`CLAUDE.md` (value narrative rules,
-  completion gates, project-local ownership).
+6. 在 `artifacts/README.md` 记录采用来源、领域画像、裁剪理由、暂缓项与重启条件，并向 `AGENTS.md` / `CLAUDE.md` 打上工作法补丁。
+7. 运行 `artifact-graph validate --root <project-root> --warning-only`；若无历史锁且初始关系已核对，运行 `artifact-graph version-lock bootstrap`（禁止 `version-lock bootstrap --force`），最后运行 `artifact-graph version-lock audit --strict-missing-lock`。Git hook 安装交由 `artifact-chain-setup` 承接。
 
-If setup's minimal trigger block already exists in `AGENTS.md`, bootstrap expands it into the full
-project section through a reviewed patch rather than adding a duplicate block. Bootstrap may reuse
-setup's diagnostic output but must re-verify the preconditions for its own writes and stay
-fail-closed (unchanged from before D-ACA-31).
+### 阶段 2B：已有定义维护与版本升级（存量项目路径）
 
-### 版本升级时的定义维护
+当暴露表达缺口、项目主动采纳新规范、出现缺陷或需要对比选定上游版本时触发（插件升级不强制重做全套定义；`spec-author` 只判断是否衔接而不强迫重跑本流程）：
 
-目标项目升级 `artifact-chain-assistant` 时，仍走上面的“已有定义维护”，不把升级本身当成必须重做全套定义的事件。上游新版本只作为选定对比来源。
+1. 读取本地现行文件与选定的新来源：若原采用版本可核验，做三方比对；若旧来源缺失，仅报告当前本地与新来源的可见差异，**不虚称三方合并**，也不宣称可自动恢复定制历史。
+2. 逐项列明当前值、新建议、项目需要、拟改文件及处置（保留 / 选择性合入 / 暂缓 / 不适用），经授权后只做最小合并（例如：本地设计模板已有“恢复步骤”，选定新版本新增“兼容影响”且本次涉及兼容性时，合入“兼容影响”并保留“恢复步骤”；上游删除某节时保留项目仍在使用的内容）。
+3. 涉及身份拆分、跨文件移动或重编号时，统一衔接 `artifact-chain-restructure`，不自建批量替换脚本。
+4. 模板更新**不自动重写所有历史正文**，仅按本次需求识别受影响范围并重读核实；定义变更后运行 `artifact-graph version-lock refresh --all`，日常正文变更用 `--changed-only`，最后运行严格审计（禁止 `bootstrap --force`）。
+5. 在 `artifacts/README.md` 更新采用记录与剩余缺口；若缺口已阻断当前必要表达，不得以暂缓为由强行输出 SPEC。
 
-升级时可以补齐 `AGENTS.md` / `CLAUDE.md` 中缺失的工作约定，并校验现有配置。保留本地定制，例如“恢复步骤”。只有项目选定合入的上游章节，例如本次涉及兼容性时的“兼容影响”，才写入本地模板。不整体覆盖 `AGENTS.md`、`CLAUDE.md` 或 `artifact-graph.config.yaml`。不删除项目仍在使用的类型。不运行 `version-lock bootstrap --force`。
+### 阶段 3：常见跨技能协作与分流
 
-仅当项目形态或采用阶段实际变化时才重新分类。已有定义仍然适用时继续沿用，不强制升级。已有且有效的项目内模板路径不搬迁。只有新采用的类型或选定后仍然缺失的模板，才从含分类层的真实来源初始化。
+- **与 `artifact-chain-setup` 分工**：`setup` 负责只读体检、计划确认、CLI/hook 机械安装与极简触发块注入；`bootstrap` 负责需人工裁决的类型裁剪、领域画像选择、合同内容、建锁决策与完整工作流章节扩展（复用同一项目与精确写集已获授权，仅在目标或副作用扩大时再次确认）。
+- **向 `artifact-chain-maintainer` 交接**：当配置、模板、`AGENTS.md`/`CLAUDE.md` 与首次版本锁经严格校验通过后，日常版本锁刷新、孤儿锁审查与钩子维护移交 `artifact-chain-maintainer`；仅当新增类型、形态演进、目录/ID 整体重构或配置损坏时才重新调用 `bootstrap`。
+- **与 `artifact-chain-where-am-i` 协同**：`where-am-i` 发现缺失配置、严重脱节、形态演进或扩型诉求时转交本技能；接手后先运行 `artifact-graph doctor --root <root> --format json` 比对现状，再向用户明确说明属于首次初始化、迁移接入还是配置修复。
 
-### 向 Maintainer 交接
+## 四、AI 首轮自审清单与完成判据
 
-Bootstrap 成功完成后，项目转入 **maintainer**（`artifact-chain-maintainer`）开展日常维护：
+### AI 首轮自审清单
+- 是否已明确区分机械安装（交 `setup`）与项目级配置决策（由本技能在授权写集内处理）？
+- 领域画像包（`skill-family` / `software-engineering` / `portfolio-governance`）与扩展类型是否全部基于本地真实文件证据启用，未把未来规划或参考清单自动启用？
+- `allowedEdges`、`paths: []`、局部模板路径（不搬迁既有路径、不回退插件 starter）以及本地定制章节（如“恢复步骤”）是否均按规则正确保留或补丁？
+- 交付前是否已在后台完成 **① 确定性校验（`check-workflow-profile.mjs`、`artifact-graph validate`、`version-lock audit --strict-missing-lock`）** 与 **② 独立核对配置和模板变更未破坏既有历史正文与工作法约定**？
+- 报告是否按价值叙事五维完整呈现，且未在未经明确授权下运行 `version-lock bootstrap --force`？
 
-1. **Bootstrap 完成信号**：
-   - `artifact-graph.config.yaml` 已具备准确的 `types`、`paths` 与 `idPatterns`
-   - `AGENTS.md` 与 `CLAUDE.md` 已包含项目本地制品链说明
-   - `artifact-graph validate --root . --warning-only` 校验通过
-   - `artifact-graph version-lock audit --root . --strict-missing-lock` 审计通过
-   - Git hooks 已安装（若用户请求安装）
-
-2. **交接记录**：
-   - 说明当前已启用哪些制品类型、暂缓了哪些类型
-   - 记录未来扩充 profile 的触发依据
-   - 记录本项目的精确校验与版本锁审计命令
-
-3. **后续日常工作流**：
-   - 日常研发：使用 `artifact-chain-maintainer` 刷新与审计版本锁
-   - 类型扩充：新增制品类型时重新调用 `artifact-chain-bootstrap`
-   - 配置重构：当 `artifact-graph.config.yaml` 需要做大幅结构调整时重新调用 `artifact-chain-bootstrap`
-
-### 何时重新调用 Bootstrap
-
-在以下情形下**重新调用 bootstrap**（而非 maintainer）：
-- 向 `artifact-graph.config.yaml` 新增制品类型（profile 扩充）
-- 项目形态分类发生变化（例如从 CLI 演进为 API 服务）
-- 制品目录结构或 ID 模式做整体调整
-- `artifact-graph doctor` 报告配置损坏
-- 从旧制品链配置迁移到新结构
-
-以下日常事项**不要重新调用 bootstrap**：
-- 日常版本锁刷新与审计（使用 maintainer）
-- Git hook 更新（使用 maintainer）
-- 修复过期锁或孤立制品（使用 maintainer）
-- 在代码中补充追溯注释（使用 maintainer）
-
-### 与 artifact-chain-where-am-i 协同
-
-当出现以下情况时，`artifact-chain-where-am-i` 会将请求路由到 bootstrap：
-- 项目尚无 `artifact-graph.config.yaml`
-- 现有配置与项目实际目录结构严重脱节
-- 项目形态已发生显著变化
-- 需要扩充制品类型集合
-
-Bootstrap 接手后应按以下步骤核实路由合理性：
-1. 运行 `artifact-graph doctor --root <root> --format json`
-2. 比对现有配置与实际项目结构
-3. 明确向用户说明本次属于首次初始化、迁移接入还是配置修复
+### 完成判据
+- **正常完成**：`artifact-graph.config.yaml`、`artifact-profiles/project.yaml`、本地模板与 `AGENTS.md`/`CLAUDE.md` 就位；`validate` 与 `version-lock audit --strict-missing-lock` 均通过，并输出清晰的五维价值叙事交付摘要与 `maintainer` 交接说明。
+- **阻断与降级**：CLI/原生绑定故障、`project-artifact-profiles` 版本不兼容、缺少写集授权或选定外部规范不可读时，仅暂停依赖该前提的写入步骤并精确报告缺口。

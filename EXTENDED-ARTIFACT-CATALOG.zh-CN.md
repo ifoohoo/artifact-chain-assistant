@@ -43,6 +43,7 @@
 | 制品类型 | 推荐路径 | 推荐编号模式 | 维护时机 | 审查要点 |
 |---------|---------|-------------|---------|---------|
 | `domain_model` | `artifacts/domain/` | `DM-{nnn}` 或领域实体名 | 核心业务实体、聚合根或状态不变量变更时创建或更新 | 聚合边界清晰、领域事件完备、限界上下文映射无歧义、业务不变量可验证 |
+| `user_story` | `artifacts/user-stories/` | `US-{nnn}` | 梳理角色、行动、业务价值与验收情景时创建或更新 | 角色价值清晰、双向关联需求与场景、验收条件具体可核验 |
 | `database_migration` | `artifacts/migrations/` | `MIG-{nnn}` 或时间戳（如 `20260709-001`） | 每次数据库表结构或索引变更时创建；生产执行后登记状态 | 具备安全回滚脚本、兼顾新旧代码灰度期兼容、评估锁表与大表变更性能影响 |
 
 ### 三、部署与运维制品
@@ -74,6 +75,7 @@
 | 制品类型 | 推荐路径 | 推荐编号模式 | 维护时机 | 审查要点 |
 |---------|---------|-------------|---------|---------|
 | `agent_skill` | `artifacts/skills/` | `SKILL-{nnn}` | 技能职责、触发条件或输入输出协议变更时更新 | 触发边界收敛、只读与写入权限分离、外部工具依赖与异常降级说明完整 |
+| `skill_test_plan` | `artifacts/tests/skill-test-plan/` | `STP-{nnn}` | 技能行为或技能级 E2E 测试范围变化时创建或更新 | 唯一绑定 `skill-family-test`、场景与技能覆盖完整、关联真实测试收据 |
 | `hook_policy` | `artifacts/policies/` | `HOOK-{nnn}` | 本地 Git 钩子或宿主生命周期拦截规则变更时更新 | 触发时机明确、阻断返回码一致、严禁静默绕过未审阅变更、支持幂等卸载 |
 | `prompt_packet` | `artifacts/packets/` | `PP-{nnn}` | 实现上下文组装规则或提示词预算模板变更时更新 | 上下文抽取来源确定、字符预算受控、不可信输入与系统指令严格隔离 |
 
@@ -82,7 +84,7 @@
 `artifact-chain-bootstrap` 初始化项目时遵循“宁少勿滥、按证据启用”的原则，从 `artifact-graph/project-artifact-profiles` 读取候选清单后裁剪出最小可用配置，绝不一口气开启全部已知类型：
 
 1. **共同最小集始终可见但不强行开启**：`feature`、`scenario`、`design` 三项在就绪度报告中始终列出，尚未采用时归入 `missing_standard_types` 供团队知晓。
-2. **`skill-plugin` 形态附加标准项**：识别为技能族或插件工程时，标准推荐在共同最小集基础上增加 `agent_skill` 与 `e2e_test`；其他工程形态保持共同最小集加按需条件项。
+2. **`skill-plugin` 形态附加标准项**：识别为技能族或插件工程时，标准推荐在共同最小集基础上增加 `agent_skill` 与 `skill_test_plan`（Web 专用 `e2e_test` 保持按条件启用）；其他工程形态保持共同最小集加按需条件项。
 3. **生命周期项按研发阶段浮现**：`requirement`、`spec`、`decision` 仅作为对应阶段的候选提示，唯有写入配置、工作流画像或经用户显式指定 `--types` 后才会真正启用。
 4. **契约类凭真实接口代码启用**：仓库内确实存在 CLI 入口、OpenAPI 规范、前端页面流或数据库模型文件时，才推荐开启对应的 `cli_contract`、`api_contract`、`ui_contract`、`ipc_contract` 或 `data_contract`。
 5. **领域与数据类凭工程架构启用**：采用 DDD 分层的服务端项目可开启 `domain_model`；包含表结构演进脚本的项目可开启 `database_migration`。
@@ -171,6 +173,9 @@ templates/
         review-checklist.md
     agent/
       agent_skill/
+        starter.md
+        review-checklist.md
+      skill_test_plan/
         starter.md
         review-checklist.md
       hook_policy/

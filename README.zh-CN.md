@@ -103,19 +103,20 @@ node "$PLUGIN_ROOT/scripts/check-workflow-profile.mjs" \
   - **Qoder**：从 `artifact-skill-set` 市场安装并发现共享 `skills/**`，诊断统一调用插件根 `scripts/doctor.mjs`。
   - **Google Antigravity**：全局插件目录安装读取根 `plugin.json`（仅官方白名单字段）、`skills/**` 与配套受管脚本，同样调用插件根 `scripts/doctor.mjs`。
   - **双向一致性、阅读交付与工作台委托**：配套 `artifact-graph` 的 `implementationSurface` 入口认领以及 `alignment-audit` / `alignment-lock` 跨仓互锁检查；同时提供纯静态离线阅读装配工具（`scripts/lib/artifact-reading.mjs`）和只读快照导出及 `skill-family-studio` 外部工作台委托入口（`scripts/lib/artifact-workbench.mjs`）。
+  - **可插拔领域画像包、语义分诊与 AI 首轮双检**：支持 `skill-family`（L1→L2 阶梯与 `skill-family-test` 绑定）、`software-engineering`（Web/API/CLI/桌面与 `e2e-test` 等专业挂载）和 `portfolio-governance` 多画像安全叠加；支持通过 `artifact-graph triage` / `impact --triage` 区分纯文字润色免重审与实质契约变动；并在制品生成与修订流中内置“确定性脚本校验 + 独立只读子智能体语义自审 + 归并修正”后台 AI 首轮双检三拍工作流。
   - **硬门禁归属**：真正的提交与发布硬门禁始终是仓库自身的 Git Hook 与 CI，宿主侧技能与钩子仅提供引导与辅助校验。
 
 ## 兼容矩阵
 
 | 插件 | 运行时 | 安装 |
 | --- | --- | --- |
-| `artifact-chain-assistant` 1.2.4 | `artifact-graph` 1.2.4 | `pnpm add -D artifact-graph@1.2.4` |
+| `artifact-chain-assistant` 1.3.0 | `artifact-graph` 1.3.0 | `pnpm add -D artifact-graph@1.3.0` |
 
 ## 安装
 
 ```bash
 # 1. 安装确定性图运行时（必需）
-npm install --save-dev artifact-graph@1.2.4
+npm install --save-dev artifact-graph@1.3.0
 ```
 
 ```bash
@@ -130,7 +131,7 @@ codex plugin add artifact-chain-assistant@artifact-skill-set
 /plugin install artifact-chain-assistant@artifact-skill-set
 ```
 
-> **SSH 与市场说明：** Claude Code 默认通过 SSH 拉取 GitHub 市场条目；若本机未配置 GitHub SSH 密钥，请设置 `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` 或使用 `https://` 地址添加市场（见 [使用 HTTPS 代替 SSH](https://github.com/ifoohoo/artifact-skill-set#using-https-instead-of-ssh)）。`ifoohoo/artifact-skill-set` 为独立公开市场，需该市场已上架并启用 `artifact-chain-assistant` 1.2.4 后上述市场安装命令方可拉取。
+> **SSH 与市场说明：** Claude Code 默认通过 SSH 拉取 GitHub 市场条目；若本机未配置 GitHub SSH 密钥，请设置 `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` 或使用 `https://` 地址添加市场（见 [使用 HTTPS 代替 SSH](https://github.com/ifoohoo/artifact-skill-set#using-https-instead-of-ssh)）。`ifoohoo/artifact-skill-set` 为独立公开市场，需该市场已上架并启用 `artifact-chain-assistant` 1.3.0 后上述市场安装命令方可拉取。
 
 ```text
 # 2c. Kimi Code 插件安装（交互式，安装或升级后执行 /reload 或重开会话生效）
@@ -150,7 +151,7 @@ qodercli plugin list --json
 
 ## 快速开始
 
-1. 安装插件 1.2.4（见上节）并在目标仓库安装精确版本运行时：`pnpm add -D artifact-graph@1.2.4`。
+1. 安装插件 1.3.0（见上节）并在目标仓库安装精确版本运行时：`pnpm add -D artifact-graph@1.3.0`。
 2. 运行 `artifact-graph doctor --root . --format json` 验证运行时与原生模块绑定正常。
 3. 首次接入项目时调用 `artifact-chain-setup` 体检，再按需授权 `artifact-chain-bootstrap` 初始化。
 4. 日常收集需求与双维状态核查调用 `artifact-chain-requirements`；代码或制品改动后调用 `artifact-chain-maintainer` 刷新并审计版本锁。

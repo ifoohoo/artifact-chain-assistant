@@ -49,6 +49,7 @@ artifacts for enterprise Java and DDD projects.
 | Type | Recommended Path | Recommended ID Pattern | Lifecycle | Review Checkpoints |
 | --- | --- | --- | --- | --- |
 | `domain_model` | `artifacts/domain/` | `DM-{nnn}` or entity name | Create/update on domain concept change | Aggregate boundaries, domain events, bounded context mapping, invariant definitions |
+| `user_story` | `artifacts/user-stories/` | `US-{nnn}` | Create/update when capturing role/action/value/acceptance stories | Clear role-action-value framing, linked requirements/scenarios, concrete acceptance criteria |
 | `database_migration` | `artifacts/migrations/` | `MIG-{nnn}` or timestamp (e.g., `20260709-001`) | Create on schema change; mark executed after deployment | Rollback path, data compatibility, performance impact, large table change strategy |
 
 ### Deployment and Operations Artifacts
@@ -84,6 +85,7 @@ has corresponding files or processes.
 | Type | Recommended Path | Recommended ID Pattern | Lifecycle | Review Checkpoints |
 | --- | --- | --- | --- | --- |
 | `agent_skill` | `artifacts/skills/` | `SKILL-{nnn}` | Create/update on skill definition change | Input/output contract, tool dependencies, permission boundary, error handling |
+| `skill_test_plan` | `artifacts/tests/skill-test-plan/` | `STP-{nnn}` | Create/update when skill behaviors or skill-level E2E coverage change | Bound to `skill-family-test`, scenario/skill coverage, deterministic receipt binding |
 | `hook_policy` | `artifacts/policies/` | `HOOK-{nnn}` | Create/update on hook policy change | Trigger conditions, gate rules, bypass approval process, audit log |
 | `prompt_packet` | `artifacts/packets/` | `PP-{nnn}` | Create/update on prompt template or context assembly change | Context sources, prompt clarity, token budget, output contract, testability |
 
@@ -95,7 +97,7 @@ The published lists are `artifact-graph/project-artifact-profiles`. Reading them
 Rules:
 
 1. **Common minimum is visible, not auto-enabled**: `feature`, `scenario`, `design`. Missing items stay visible until the project adopts them.
-2. **Only `skill-plugin` has an approved category standard**: it adds `agent_skill` and `e2e_test` on top of the common minimum. Other shapes use the common minimum plus matching stage and capability candidates.
+2. **Only `skill-plugin` has an approved category standard**: it adds `agent_skill` and `skill_test_plan` on top of the common minimum (`e2e_test` remains conditional when browser/Web UI verification is present). Other shapes use the common minimum plus matching stage and capability candidates.
 3. **Stage items stay candidates**: `requirement`, `spec`, and `decision` appear for matching adoption stages and are enabled only by config, profile, or explicit selection.
 4. **Contracts by evidence**: Enable `cli_contract`, `api_contract`, `ui_contract`, `ipc_contract`, or `data_contract` only when the project has corresponding interface files.
 5. **Domain/data by project shape**: Enterprise Java/DDD projects may enable `domain_model`; projects with databases may enable `database_migration`.
@@ -197,6 +199,9 @@ templates/
         review-checklist.md
     agent/
       agent_skill/
+        starter.md
+        review-checklist.md
+      skill_test_plan/
         starter.md
         review-checklist.md
       hook_policy/
