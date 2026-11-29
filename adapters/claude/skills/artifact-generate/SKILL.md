@@ -99,4 +99,4 @@ node <plugin-root>/scripts/check-workflow-profile.mjs \
 
 ### 正式 SPEC 的交接边界
 
-正式SPEC及执行输入沿spec-author的显式handoff/execute检查和目标项目完整验证门消费，默认生成/审阅输出不自动升级为正式批准。公共生成只初始化草稿；不得重跑generate覆盖现稿。已采用合同的正式worker只读review/spec，并比较SPEC evidence中的实际独立结果及当前输入绑定；未采用项目保持原流程。
+正式 `SPEC` 及配套执行输入统一通过 `spec-author` 的显式 `handoff` / `execute` 检查与目标项目完整验证门禁消费；常规生成或审阅输出不会自动升格为正式批准。公共生成流程仅负责草稿初始化，严禁重跑 `generate` 覆盖已成稿正文。对于已采用正式合同的项目，正式阶段下的内置执行器仅开放只读 `review/spec` 核验，逐项比对 `SPEC` `evidence` 中引用的独立审阅结果与当前输入哈希绑定；未采用正式合同的项目维持既有流程不变。

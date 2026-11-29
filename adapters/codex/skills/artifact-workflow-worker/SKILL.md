@@ -93,6 +93,6 @@ runner 会针对当前项目重新解析 canonical profile，并拒绝伪造的 
 
 ## 显式正式 SPEC 消费
 
-可选 task.phase 为 draft（默认）、handoff 或 execute。默认任务保持原合同。显式正式任务仅允许 intent=review、domain=spec：重新核canonical资源，执行review.spec validators一次，读取SPEC实际evidence结果并与input_result完整对象比较，核对source_files与reviewed-input唯一绑定及当前字节。没有通过的当前独立结果返回真实缺口；输入变化后不得自动补签摘要或扩大旧覆盖。
+任务对象可选传入 `task.phase`（取值为默认的 `draft`，或正式阶段的 `handoff`、`execute`）。默认草稿阶段保持既有执行合同不变；显式进入正式阶段时，仅允许 `intent="review"` 且 `domain="spec"`：运行器会重新解析规范画像配置，执行一次 `review.spec` 校验器，读取 `SPEC` `evidence` 中实际登记的独立审阅结果并与 `input_result` 完整对象比对，同时核验 `source_files` 与 `reviewed-input` 条目的一一对应关系及磁盘实时字节摘要。若缺少针对当前快照通过的独立审阅结果，如实返回缺口；输入文件变更后严禁自动补签旧摘要或扩大历史审阅覆盖范围。
 
-正式generate/repair请求在目标写入前返回BLOCKED，不进入模板覆盖或修复分支。checker正式检查使用generate/spec映射，worker正式审阅使用review/spec映射，两次调用各执行自己的validators一次。ARTIFACT_WORKFLOW_PHASE传给validator；默认发现仍可不执行，不能把canonical资源只读比较冒充正式执行。项目领域检查负责必要读集和业务前置，公共worker不解释领域生命周期。
+正式阶段下若收到 `generate` 或 `repair` 请求，运行器会在任何目标文件写入前直接返回 `BLOCKED`，绝不进入模板覆盖或行级修复分支。`check-workflow-profile.mjs` 的正式交接检查消费 `generate.spec` 映射，而本内置运行器的正式审阅核验消费 `review.spec` 映射，两次调用各自执行对应校验器一次，并通过环境变量 `ARTIFACT_WORKFLOW_PHASE` 向校验器传递当前阶段（常规只读发现可不执行校验器，不得拿静态资源比对冒充正式门禁执行）。业务前置完整性与必需读取范围由目标项目自身的领域门禁负责，本内置运行器不自行解释业务生命周期。

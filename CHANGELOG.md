@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.2.4
+
+### Changed
+
+- Refined Chinese public documentation (`README.zh-CN.md`, `AGENT-METHOD-REGISTRY.zh-CN.md`, `EXTENDED-ARTIFACT-CATALOG.zh-CN.md`), standalone documentation site (`assetLocks` coverage), and workflow skill guidance across all host adapters for clearer, natural Chinese prose, synchronizing installation coordinates with `artifact-graph` 1.2.4.
+
 ## 1.2.3
 
 ### Changed
