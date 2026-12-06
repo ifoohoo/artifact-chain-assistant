@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // @feature ACA17
+// @feature ACA31
 // @scenario S-51
 // @scenario S-53
 // @scenario S-54
+// @scenario S-165
 // @decision D-ACA-17
+// @decision D-ACA-39
 // Thin CLI wrapper. scripts/lib/workflow-profile.mjs is the single resolver.
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,7 +15,7 @@ import { checkAdoptionReadiness } from './lib/adoption-readiness.mjs';
 
 export { checkAdoptionReadiness };
 
-export async function checkWorkflowProfile({ root = process.cwd(), action = 'review', domain, profilePath, target, phase = 'draft' } = {}) {
+export async function checkWorkflowProfile({ root = process.cwd(), action = 'review', domain, profilePath, target, phase = 'draft', now } = {}) {
   const projectRoot = resolve(root);
   const checker = await buildCheckerOutput({
     root: projectRoot,
@@ -22,6 +25,7 @@ export async function checkWorkflowProfile({ root = process.cwd(), action = 'rev
     target,
     runValidatorCommands: phase !== 'draft',
     phase,
+    now,
   });
   return {
     ...checker,
@@ -76,6 +80,7 @@ if (isMain) {
     result = {
       status: 'BLOCKED', schema: null, profile_path: null, execution_mode: null,
       worker_path: null, checklist_paths: [], validators: [], template_paths: [],
+      applied_waivers: [],
       diagnostics: [`Checker failed closed: ${error.message}`],
       next: 'Fix the malformed or unsafe profile and run this check again.',
       root: resolve(value('--root') ?? process.cwd()),

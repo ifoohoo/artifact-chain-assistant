@@ -25,7 +25,7 @@ description: 编写、修订或审校增量 SPEC、执行计划与分层任务�
 - **核心交付结构（来源索引 + 增量正文）**：
   - SPEC 由两部分组成：来源索引，加上本轮相对基线的增量正文（完整 PRD、场景和详细设计仍由原制品维护，不得只放链接，也不得复制整份制品变成第二份日常正文）。
   - 索引写明制品身份、具体章节、本轮采用内容和版本依据（项目 Git 引用、版本锁或评审快照；引用未提交正文时写明工作树基线与评审快照，**`HEAD` 不是未提交正文的版本**）。
-  - 增量正文描述目标行为、保留要求、关键实现决定、涉及源文件/派生物/外部对象及可观察验收；**执行计划独立引用**，不把完整任务进度复制进 SPEC。
+  - 增量正文描述目标行为、保留要求、关键实现决策、涉及源文件/派生物/外部对象及可观察验收（涉及界面迭代时须同步声明范围与设计契约的四项减法与同构约束）；**执行计划独立引用**，不把完整任务进度复制进 SPEC。
   - 默认对照插件 `templates/core/spec-entry.starter.md`（保留 `changes`、`scope`、`acceptance`、`acceptance-record`、`archive-record` 五个生命周期章节与标记）；**项目已经有实际模板时，以项目模板为准**。
 - **官方标记合同（`artifact.spec@1`）**：声明源只在 Graph 包 `contracts/spec/schema.json`（`authority` 与 `namespace` 均为 `artifact`）。
 - **已采用正式消费合同的交接检查契约**：
@@ -98,7 +98,16 @@ node "$PLUGIN_ROOT/scripts/check-workflow-profile.mjs" --root <项目根> --acti
 
 ## 2. 先保护结果，再裁剪手段
 
-从原目标确认用户可观察的结果、真实使用场景、兼容要求、安全边界和完成条件。对拟修改内容核对：删除后哪项结果或合同会失去保证、现有实现或上游公共能力能否覆盖、复杂度是否来自未来预留或对称性假设。不能以“优化”名义删除原验收或安全要求；改变目标、合同、权限或权威归属的建议单列待决。
+从原目标确认用户可观察的结果、真实使用场景、兼容要求、安全边界和完成条件；面向终端人类用户的产品须明确核对 L0（从官网到装机与依赖插件闭包）与 L1（首次运行显性引导与首单激活），非终端产品显式标注 `N/A` 与理由。对拟修改内容核对：删除后哪项结果或合同会失去保证、现有实现或上游公共能力能否覆盖、复杂度是否来自未来预留或对称性假设。不能以“优化”名义删除原验收或安全要求；改变目标、合同、权限或权威归属的建议单列待决。
+
+### 2.1 界面迭代的减法与同构约束
+
+涉及界面迭代的增量 `SPEC`，必须在范围（`scope`）与设计契约中显式声明以下四项减法与同构约束，并在独立全文审阅时逐项核收（不适用于纯命令行或纯后端增量）：
+
+1. **跨页统一页面骨骼**：明确固定页头一句话结论与唯一主按钮 → 单一主角工作区 → 底部低频折叠区的统一结构，禁止无主次卡片墙拼盘。
+2. **同屏单一概念唯一锚点表**：列明项目切换、运行引擎与数据隐私边界等高频共享概念在全屏唯一的主控入口位置，禁止散落多角重复设置。
+3. **被替代旧控件与旧单测字面量退役清单**：新增替代层必须同步列出待清理的旧沉积控件/过时入口，以及锁死旧标签的旧单测字面量更新清单，禁止只加不减。
+4. **主视图业务名称优先、HTML 寻址保留与变更因果表达契约**：界面列表、标签、图谱与关联项主视觉展示解析后的业务名称，仅在同名碰撞时追加轻量消歧后缀（如 `（v8）`、`（execution-driver）` 或 `（#REQ-002）`，无标题纯代码文件保留简短文件名加所属模块消歧），内部主键统一写入 HTML `data-*` 属性（如 `data-req-id`、`data-case-id`、`data-task-id`、`data-node-uid`、`data-rel-path` 及 `value`）与悬停提示（`title`）以保障精确寻址；每项 `### / #### CHG-*` 必须写明清晰的业务标题、`- reason:`（为什么改）与能力范围摘要（改了什么），严禁下游界面退化为展示 `CHG-*` 编号加原始路径芯片（具体文件路径统一收入默认折叠诊断区）。
 
 ## 3. 规格阶段完成正向能力匹配
 
@@ -118,7 +127,7 @@ node "$PLUGIN_ROOT/scripts/check-workflow-profile.mjs" --root <项目根> --acti
 2. 用现有 CLI `artifact-graph contract explain --contract artifact.spec@1 --contracts-dir <contracts> --format json` 读取真实 `identity`、`revisionDigest` 和 `semanticMarkers`（以本次结果为准，不维护平行常量）。
 3. 有效机械采用必须看到非空必需标记集合：`changes`、`scope`、`acceptance`（`acceptance-record`、`archive-record` 为可选标记，草稿不得伪造 `passed` 或归档）。
 4. 对完整新 `SPEC` 调用 `artifact-graph contract validate-markers`，传入 `--contract artifact.spec@1`、`--contracts-dir`、`--revision-digest`（与本次 `explain` 一致）、`--markdown`（完整 SPEC 路径）、`--format json`。不得用 `contract validate` 或 `normalize` 冒充正文验证。
-5. **后台 AI 首轮双检微循环**：交付人工审签前，先由 **① 确定性校验（`validate-markers`、`artifact-graph validate` 及正式项目门禁 `check-workflow-profile.mjs --phase handoff`）** 与 **② 不同职责的独立只读 `SubAgent`** 对完整正文、业务来源和必要附件执行首轮双检；若检出缺口先在后台自动返工（最多 2 轮），仅向人类呈交高完成度半成品与清晰审签摘要。两层都通过，才可完成 `SPEC` 验收（独立职责实际读取 `<plugin-root>/skills/artifact-review/references/type-methods.md` 的 `spec` 方法；路由 `artifact-review spec` 仍须过项目 profile 就绪检查并提交真实独立语义 Review Result）。
+5. **后台 AI 首轮双检微循环**：交付人工审签与规格拍板前，先由 **① 确定性校验（`validate-markers`、`artifact-graph validate` 及正式项目门禁 `check-workflow-profile.mjs --phase handoff`）** 与 **② 多视角独立只读专家评审**（按 `<plugin-root>/skills/artifact-review/references/expert-review-panel.md` 依据本轮变更信号单次选派异视角独立只读 `SubAgent` 并行批审，不与 `artifact-review` 重复嵌套，同步读取 `<plugin-root>/skills/artifact-review/references/type-methods.md` 的 `spec` 方法）对完整正文、业务来源和必要附件执行首轮双检；若检出缺口先在后台自动返工（最多 2 轮），仅向人类呈交高完成度冻结候选、多专家评审与分诊摘要。两层都通过并记录多专家分诊后，才可呈交规格拍板并完成 `SPEC` 验收（路由 `artifact-review spec` 仍须过项目 profile 就绪检查并提交归一化 `Review Result v1.0`）。
 
 拒绝把下列情况写成机械通过：未知合同；合同未定义或 `semanticMarkers` 为空；只有可选标记、缺少任一必需标记；重复标记；未知标记。采用前确认实际安装的 Graph 包提供 artifact.spec@1 并记录真实来源；在独立消费者环境中必须从当前实际安装的 `artifact-graph` 包内解析合同目录，不得回读父工程源码工作树。项目可显式采用自身合同，但不得冒用 `artifact` 官方身份。
 
@@ -152,8 +161,9 @@ node "$PLUGIN_ROOT/scripts/check-workflow-profile.mjs" --root <项目根> --acti
 ### AI 首轮自审清单
 - 是否已在必要前置未齐时拒绝命名和交付 SPEC（且未把补齐写成 T0）？
 - 四项判断（范围依据、正文充分性、必要关系、适用评审）是否分开给出事实依据，且来源索引未将 `HEAD` 当作未提交正文版本？
-- 是否已完成上游能力正向匹配、双向语义覆盖核对、`artifact.spec@1` `validate-markers` 检查，以及独立只读 `SubAgent` 完整正文双检（非仅依赖 PRD/前置评审或模板通过）？
+- 是否已完成上游能力正向匹配、双向语义覆盖核对、`artifact.spec@1` `validate-markers` 检查，以及按变更信号选派 2 至 3 位异视角独立只读 `SubAgent` 完整正文双检与分诊（非单一泛化视角或仅依赖 PRD/前置评审或模板通过）？
 - 表达优化（如启用）是否严格仅将宿主接受稿传入后续小节，且分别汇报外发表达状态与宿主核收状态？
+- 若本轮涉及界面迭代，增量 `SPEC` 的范围与设计契约是否已声明「跨页统一页面骨骼」「同屏单一概念唯一锚点表」「被替代旧控件与旧单测字面量退役清单」与「主视图业务名称优先、HTML 寻址保留与变更因果表达契约」，确保主视觉直呼业务名称（保留 HTML `data-*`/`value` 寻址属性与 `title` 悬停提示、仅重名碰撞时加轻量消歧后缀），且每项 `### / #### CHG-*` 写明业务标题、`- reason:` 与能力范围摘要，未出现卡片墙拼盘、多角重复控制、只加不减或退化为 `CHG-*` 编号加原始路径芯片？
 
 ### 完成判据
 - **前置缺失态**：输出真实缺口清单、依赖隔离的可续工作项与补齐安排，不交付 SPEC。

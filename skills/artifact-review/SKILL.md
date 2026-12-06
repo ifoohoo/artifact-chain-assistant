@@ -69,7 +69,7 @@ node <plugin-root>/scripts/check-workflow-profile.mjs \
 3. **执行独立语义审阅与双检核验（独立只读 SubAgent + 确定性 worker）**：
    - **`project-worker`**：只委派 checker 返回的完整 workflow 后停止本入口。
    - **`public-worker`（后台首轮双检闭环）**：
-     - **① 独立只读 SubAgent 语义审阅**：派发不同于作者身份的独立只读 `SubAgent` 读取完整来源、目标正文及项目 checklist，按 [分型方法](references/type-methods.md) 集中检查并生成真实语义 `Review Result`（无语义结果时保留 `NEEDS_INPUT`，绝不伪造 `PASS`）。
+     - **① 独立只读 SubAgent 语义审阅**：派发不同于作者身份的独立只读 `SubAgent` 读取完整来源、目标正文及项目 checklist，按 [分型方法](references/type-methods.md) 集中检查并生成真实语义 `Review Result`（审阅 `spec` / `design-spec` 且上游尚未跑面板时，按 [多视角专家评审面板](references/expert-review-panel.md) 单次选派异视角专家并行批审并归一化为 `Review Result v1.0`，不重复嵌套；无语义结果时保留 `NEEDS_INPUT`，绝不伪造 `PASS`）。
      - **② 确定性脚本与校验器硬关联**：把上述语义结果填入六字段 Task Object 的 `input_result`，将 checker 原样结果放入 `profile_resolution`，交由返回的公共 worker 运行 validators、核验 `Review Result Protocol v1.0` schema 并关联目标及清单证据；不能把 `input_result: null` 当作语义通过，也不能把 open `block` finding 升格为 `PASS`。
    - **批量与返工衔接**：若非只读审阅且检出可修 findings，可移交 `artifact-repair` 执行修复并由独立 `SubAgent` 复审（最多 2 轮后台自修收敛，外层总上限 3 轮），仅向人工呈交收敛结果或清晰阻塞摘要；若后续仅为纯文字润色走轻量刷锁，实质契约/规则变更则提示同步下游制品。
 4. **正式 `SPEC` 的交接边界**：

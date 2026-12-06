@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 1.4.0
+
+### Added
+
+- Added the `demand-proof` skill (`R24` / `ACA31`) for zero-config forward demand proof and alignment prior to repository bootstrapping: double-blind bidirectional verification, 4-layer progressive authoring, 3-step universal falsification, and bounded (`max_rounds=3`) dual-track blind review handing off cleanly to `artifact-chain-requirements` or `spec-author`.
+- Added auditable workflow waiver enforcement (`artifacts/decisions/WAIVER-*.yaml`) in `artifact-workflow-profile.schema.json`, `scripts/lib/workflow-profile.mjs`, and `scripts/check-workflow-profile.mjs` to block silent gate skipping while keeping zero external runtime dependencies.
+- Added the `expert-review-panel.md` reference for multi-perspective artifact review and aligned `artifact-chain-help` and `artifact-chain-quickstart` routing with `demand-proof`.
+
+### Changed
+
+- Synchronized `artifact-chain-assistant` and `artifact-graph` installation coordinates and standalone documentation site content at `1.4.0`.
+
 ## 1.3.0
 
 ### Added

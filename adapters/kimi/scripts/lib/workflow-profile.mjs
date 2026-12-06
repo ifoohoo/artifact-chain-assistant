@@ -1,10 +1,16 @@
+// @feature ACA17
+// @feature ACA31
 // @scenario S-51
 // @scenario S-53
 // @scenario S-54
+// @scenario S-165
+// @decision D-ACA-17
+// @decision D-ACA-39
 // Single workflow-profile resolver for source and generated adapter runtimes.
 import {
   existsSync,
   lstatSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   statSync,
@@ -362,7 +368,7 @@ function legacyShapeError(data) {
         }
         if (top === 'workflows') {
           if (!isObject(value)) return `Invalid legacy workflows.${intent}.${domain} shape: expected object`;
-          for (const key of ['checklists', 'validators', 'templates']) {
+          for (const key of ['checklists', 'validators', 'templates', 'required_predecessors']) {
             if (own(value, key) && (!Array.isArray(value[key]) || value[key].some(item => typeof item !== 'string'))) {
               return `Invalid legacy workflows.${intent}.${domain}.${key} shape: expected string array`;
             }
@@ -508,7 +514,855 @@ function runValidators(paths, { root, intent, domain, target, phase = 'draft' })
   return { results, diagnostics, exitCodes };
 }
 
-function fixedOutput({ status, profile, executionMode, workerPath, checklistPaths, validators, templatePaths, diagnostics }) {
+const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+const REQUIRED_WAIVER_FIELDS = [
+  'waiver_id',
+  'scope_artifacts',
+  'skipped_stages',
+  'reason',
+  'compensating_checks',
+  'approved_by',
+  'approved_at',
+  'expires_or_exit',
+];
+const ALLOWED_WAIVER_FIELDS = new Set(REQUIRED_WAIVER_FIELDS);
+const ALLOWED_COMPENSATING_CHECK_FIELDS = new Set(['check', 'scope', 'evidence']);
+const WAIVER_ID_PATTERN = /^WAIVER-[A-Za-z0-9-]+$/u;
+const WAIVER_FILE_PATTERN = /^WAIVER-.+\.yaml$/u;
+const MISNAMED_WAIVER_PATTERN = /^WAIVER-.+\.(?:yml|json)$/iu;
+const DISALLOWED_WAIVER_APPROVERS = new Set([
+  'ai',
+  'agent',
+  'llm',
+  'assistant',
+  'bot',
+  'auto',
+  'script',
+  'system',
+  'self',
+  'unknown',
+]);
+const PLACEHOLDER_REASON_PATTERN = /^(?:tbd|n\/a|na|none|todo|skip|skipped|test|testing|placeholder|unknown|pending)(?:[\s.,:;!?_-]+(?:tbd|n\/a|na|none|todo|skip|skipped|test|testing|placeholder|unknown|pending))*$/iu;
+const PERMANENT_EXPIRY_PATTERN = /\b(?:never|permanent|permanently|forever|unlimited|indefinite|indefinitely|perpetual|always|no[- ]?expiry)\b|^(?:none|n\/a|tbd)$/iu;
+const APPROVED_AT_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+export function isValidGregorianDate(yyyy, mm, dd) {
+  if (!Number.isInteger(yyyy) || !Number.isInteger(mm) || !Number.isInteger(dd)) return false;
+  if (yyyy < 1 || yyyy > 9999 || mm < 1 || mm > 12 || dd < 1 || dd > 31) return false;
+  const date = new Date(Date.UTC(yyyy, mm - 1, dd));
+  if (yyyy < 100) date.setUTCFullYear(yyyy);
+  return (
+    date.getUTCFullYear() === yyyy &&
+    date.getUTCMonth() + 1 === mm &&
+    date.getUTCDate() === dd
+  );
+}
+
+function resolveNowMs(now) {
+  if (now === undefined || now === null) return Date.now();
+  if (now instanceof Date) {
+    const ms = now.getTime();
+    if (!Number.isFinite(ms)) throw new Error('Invalid injected now Date');
+    return ms;
+  }
+  if (typeof now === 'number' && Number.isFinite(now)) return now;
+  if (typeof now === 'string') {
+    const ms = Date.parse(now);
+    if (!Number.isFinite(ms)) throw new Error(`Invalid injected now timestamp: ${now}`);
+    return ms;
+  }
+  throw new Error('Invalid injected now option');
+}
+
+function toUtcDateString(ms) {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+function validateApprovedAt(value, nowMs) {
+  if (typeof value !== 'string') return { valid: false, error: 'approved_at must be a YYYY-MM-DD or ISO-8601 string' };
+  const trimmed = value.trim();
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(trimmed);
+  let timestampMs;
+  if (dateOnlyMatch) {
+    const yyyy = Number.parseInt(dateOnlyMatch[1], 10);
+    const mm = Number.parseInt(dateOnlyMatch[2], 10);
+    const dd = Number.parseInt(dateOnlyMatch[3], 10);
+    if (!isValidGregorianDate(yyyy, mm, dd)) {
+      return { valid: false, error: `Invalid Gregorian calendar date in approved_at: ${trimmed}` };
+    }
+    const d = new Date(Date.UTC(yyyy, mm - 1, dd, 0, 0, 0));
+    if (yyyy < 100) d.setUTCFullYear(yyyy);
+    timestampMs = d.getTime();
+  } else {
+    const isoMatch = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?$/u.exec(trimmed);
+    if (!isoMatch) {
+      return { valid: false, error: `Invalid approved_at format (expected YYYY-MM-DD or ISO-8601): ${trimmed}` };
+    }
+    const yyyy = Number.parseInt(isoMatch[1], 10);
+    const mm = Number.parseInt(isoMatch[2], 10);
+    const dd = Number.parseInt(isoMatch[3], 10);
+    const hh = Number.parseInt(isoMatch[4], 10);
+    const min = Number.parseInt(isoMatch[5], 10);
+    const sec = isoMatch[6] ? Number.parseInt(isoMatch[6], 10) : 0;
+    if (!isValidGregorianDate(yyyy, mm, dd)) {
+      return { valid: false, error: `Invalid Gregorian calendar date in approved_at: ${trimmed}` };
+    }
+    if (hh > 23 || min > 59 || sec > 59) {
+      return { valid: false, error: `Invalid time component in approved_at: ${trimmed}` };
+    }
+    if (isoMatch[7] && isoMatch[7] !== 'Z') {
+      const [tzH, tzM] = isoMatch[7].slice(1).split(':').map(part => Number.parseInt(part, 10));
+      if (tzH > 23 || tzM > 59) {
+        return { valid: false, error: `Invalid timezone offset in approved_at: ${trimmed}` };
+      }
+    }
+    timestampMs = Date.parse(trimmed);
+    if (!Number.isFinite(timestampMs)) {
+      return { valid: false, error: `Unparseable approved_at timestamp: ${trimmed}` };
+    }
+  }
+  if (timestampMs > nowMs + APPROVED_AT_CLOCK_SKEW_MS) {
+    return { valid: false, error: `approved_at cannot be in the future (> now + 5min): ${trimmed}` };
+  }
+  return { valid: true, value: trimmed, timestampMs };
+}
+
+export function isWaiverExpired(expiresOrExit, { now } = {}) {
+  if (typeof expiresOrExit !== 'string') {
+    return { valid: false, expired: false, expiredDate: null, error: 'expires_or_exit must be a non-empty string' };
+  }
+  const trimmed = expiresOrExit.trim();
+  if (trimmed.length < 4) {
+    return { valid: false, expired: false, expiredDate: null, error: 'expires_or_exit must be at least 4 characters' };
+  }
+  if (PERMANENT_EXPIRY_PATTERN.test(trimmed)) {
+    return { valid: false, expired: false, expiredDate: null, error: `Permanent waiver is not allowed in expires_or_exit: ${trimmed}` };
+  }
+  const nowMs = resolveNowMs(now);
+  const currentUtcDate = toUtcDateString(nowMs);
+  const datePattern = /(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/gu;
+  const extractedDates = [];
+  for (const match of trimmed.matchAll(datePattern)) {
+    const yyyy = Number.parseInt(match[1], 10);
+    const mm = Number.parseInt(match[2], 10);
+    const dd = Number.parseInt(match[3], 10);
+    if (!isValidGregorianDate(yyyy, mm, dd)) {
+      return {
+        valid: false,
+        expired: false,
+        expiredDate: null,
+        error: `Invalid Gregorian calendar date in expires_or_exit: ${match[0]}`,
+      };
+    }
+    extractedDates.push(`${match[1]}-${pad2(mm)}-${pad2(dd)}`);
+  }
+  if (extractedDates.length === 0) {
+    return { valid: true, expired: false, expiredDate: null, error: null };
+  }
+  const effectiveExpiryDate = extractedDates.sort().at(-1);
+  if (effectiveExpiryDate < currentUtcDate) {
+    return { valid: true, expired: true, expiredDate: effectiveExpiryDate, error: null };
+  }
+  return { valid: true, expired: false, expiredDate: effectiveExpiryDate, error: null };
+}
+
+function preprocessWaiverYaml(source) {
+  const result = [];
+  const rawLines = source.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
+  for (let index = 0; index < rawLines.length; index += 1) {
+    const raw = rawLines[index];
+    if (/^[ ]*$/u.test(raw) || /^[ ]*#/u.test(raw)) continue;
+    const leading = raw.match(/^[\t ]*/u)?.[0] ?? '';
+    if (leading.includes('\t')) {
+      throw new Error(`Unsupported waiver YAML: tab indentation at line ${index + 1}`);
+    }
+    const text = raw.slice(leading.length);
+    if (text === '---' || /^---\s/u.test(text)) {
+      throw new Error(`Unsupported waiver YAML: multi-document separator --- at line ${index + 1}`);
+    }
+    if (text === '...') {
+      throw new Error(`Unsupported waiver YAML: document end marker ... at line ${index + 1}`);
+    }
+    result.push({ line: index + 1, indent: leading.length, text });
+  }
+  return result;
+}
+
+function waiverYamlError(line, message) {
+  const suffix = line ? ` at line ${line.line}` : '';
+  return new Error(`Unsupported waiver YAML: ${message}${suffix}`);
+}
+
+function parseWaiverMappingEntryText(text, line) {
+  if (/^["']/u.test(text) || text.startsWith('?')) {
+    throw waiverYamlError(line, 'complex key is not supported');
+  }
+  const separator = text.indexOf(':');
+  if (separator <= 0) {
+    throw waiverYamlError(line, `unparseable mapping entry: ${text}`);
+  }
+  const key = text.slice(0, separator).trim();
+  if (!/^[A-Za-z0-9_.-]+$/u.test(key)) {
+    throw waiverYamlError(line, `unsupported mapping key "${key}"`);
+  }
+  if (PROTOTYPE_POLLUTION_KEYS.has(key)) {
+    throw waiverYamlError(line, `prototype pollution key "${key}" is not allowed`);
+  }
+  return { key, rawValue: text.slice(separator + 1).trim() };
+}
+
+function looksLikeWaiverMappingEntry(value) {
+  return /^[A-Za-z0-9_.-]+[ ]*:(?:[ ]|$)/u.test(value);
+}
+
+function parseWaiverScalar(raw, line) {
+  if (raw.startsWith('"') || raw.endsWith('"')) {
+    if (raw.length < 2 || !(raw.startsWith('"') && raw.endsWith('"'))) {
+      throw waiverYamlError(line, 'unterminated double-quoted scalar');
+    }
+    try {
+      return JSON.parse(raw);
+    } catch {
+      throw waiverYamlError(line, 'invalid double-quoted scalar');
+    }
+  }
+  if (raw.startsWith("'") || raw.endsWith("'")) {
+    if (raw.length < 2 || !(raw.startsWith("'") && raw.endsWith("'"))) {
+      throw waiverYamlError(line, 'unterminated single-quoted scalar');
+    }
+    const body = raw.slice(1, -1);
+    if (/(^|[^'])'(?!')/u.test(body)) {
+      throw waiverYamlError(line, 'invalid single-quoted scalar');
+    }
+    return body.replaceAll("''", "'");
+  }
+  if (/^(?:&|\*)\S/u.test(raw) || /(?:^|\s)(?:&|\*)\S/u.test(raw)) {
+    throw waiverYamlError(line, 'anchor or alias is not supported');
+  }
+  if (/^(?:!|!!)/u.test(raw)) {
+    throw waiverYamlError(line, 'tag is not supported');
+  }
+  if (raw === '|' || raw === '>' || /^[|>]\d?[+-]?$/u.test(raw)) {
+    throw waiverYamlError(line, 'block scalar is not supported');
+  }
+  if (raw === '{}') return Object.create(null);
+  if (raw === '[]') return [];
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  if (raw === 'null') return null;
+  if (/^-?\d+$/u.test(raw)) return Number.parseInt(raw, 10);
+  if (/^[[\]{},]/u.test(raw)) {
+    throw waiverYamlError(line, 'flow collections are not supported');
+  }
+  return raw;
+}
+
+function parseWaiverItemMapping(lines, start, indent) {
+  const itemObj = Object.create(null);
+  let index = start;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (line.indent < indent) break;
+    if (line.indent > indent) {
+      throw waiverYamlError(line, `unexpected indentation; expected ${indent} spaces`);
+    }
+    if (line.text.startsWith('-')) {
+      throw waiverYamlError(line, 'mixed mapping and sequence block');
+    }
+    const entry = parseWaiverMappingEntryText(line.text, line);
+    if (own(itemObj, entry.key)) {
+      throw waiverYamlError(line, `duplicate key "${entry.key}"`);
+    }
+    if (entry.rawValue === '') {
+      throw waiverYamlError(line, `nested block under sequence item key "${entry.key}" is not supported`);
+    }
+    itemObj[entry.key] = parseWaiverScalar(entry.rawValue, line);
+    index += 1;
+  }
+  return { value: itemObj, next: index };
+}
+
+function parseWaiverSequence(lines, start, indent) {
+  const value = [];
+  let index = start;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (line.indent < indent) break;
+    if (line.indent > indent) {
+      throw waiverYamlError(line, `unexpected indentation; expected ${indent} spaces`);
+    }
+    if (!line.text.startsWith('-')) {
+      throw waiverYamlError(line, 'mixed sequence and mapping block');
+    }
+    if (line.text === '-') {
+      const child = lines[index + 1];
+      if (!child || child.indent <= indent || child.text.startsWith('-')) {
+        throw waiverYamlError(line, 'empty or nested sequence items are not supported');
+      }
+      const parsedItem = parseWaiverItemMapping(lines, index + 1, child.indent);
+      value.push(parsedItem.value);
+      index = parsedItem.next;
+      continue;
+    }
+    if (!line.text.startsWith('- ')) {
+      throw waiverYamlError(line, 'sequence items must use "- <value>"');
+    }
+    const afterDash = line.text.slice(1);
+    const leadingSpaces = afterDash.match(/^[ ]*/u)?.[0].length ?? 0;
+    const rawValue = afterDash.slice(leadingSpaces).trim();
+    if (rawValue === '') {
+      throw waiverYamlError(line, 'empty or nested sequence items are not supported');
+    }
+    if (looksLikeWaiverMappingEntry(rawValue)) {
+      const firstEntry = parseWaiverMappingEntryText(rawValue, line);
+      if (firstEntry.rawValue === '') {
+        throw waiverYamlError(line, `nested block under sequence item key "${firstEntry.key}" is not supported`);
+      }
+      const itemObj = Object.create(null);
+      itemObj[firstEntry.key] = parseWaiverScalar(firstEntry.rawValue, line);
+      const itemIndent = line.indent + 1 + leadingSpaces;
+      index += 1;
+      while (index < lines.length) {
+        const nextLine = lines[index];
+        if (nextLine.indent <= indent) break;
+        if (nextLine.indent !== itemIndent) {
+          throw waiverYamlError(nextLine, `unexpected indentation; expected ${itemIndent} spaces`);
+        }
+        if (nextLine.text.startsWith('-')) {
+          throw waiverYamlError(nextLine, 'mixed mapping and sequence block');
+        }
+        const subEntry = parseWaiverMappingEntryText(nextLine.text, nextLine);
+        if (own(itemObj, subEntry.key)) {
+          throw waiverYamlError(nextLine, `duplicate key "${subEntry.key}"`);
+        }
+        if (subEntry.rawValue === '') {
+          throw waiverYamlError(nextLine, `nested block under sequence item key "${subEntry.key}" is not supported`);
+        }
+        itemObj[subEntry.key] = parseWaiverScalar(subEntry.rawValue, nextLine);
+        index += 1;
+      }
+      value.push(itemObj);
+      continue;
+    }
+    value.push(parseWaiverScalar(rawValue, line));
+    index += 1;
+  }
+  return { value, next: index };
+}
+
+function parseWaiverMapping(lines, start, indent) {
+  const value = Object.create(null);
+  let index = start;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (line.indent < indent) break;
+    if (line.indent > indent) {
+      throw waiverYamlError(line, `unexpected indentation; expected ${indent} spaces`);
+    }
+    if (line.text.startsWith('-')) {
+      throw waiverYamlError(line, 'mixed mapping and sequence block');
+    }
+    const entry = parseWaiverMappingEntryText(line.text, line);
+    if (own(value, entry.key)) {
+      throw waiverYamlError(line, `duplicate key "${entry.key}"`);
+    }
+    if (entry.rawValue !== '') {
+      value[entry.key] = parseWaiverScalar(entry.rawValue, line);
+      index += 1;
+      continue;
+    }
+    const child = lines[index + 1];
+    if (!child || child.indent <= indent) {
+      throw waiverYamlError(line, `key "${entry.key}" requires a nested block`);
+    }
+    const parsedChild = child.text.startsWith('-')
+      ? parseWaiverSequence(lines, index + 1, child.indent)
+      : parseWaiverMapping(lines, index + 1, child.indent);
+    value[entry.key] = parsedChild.value;
+    index = parsedChild.next;
+  }
+  return { value, next: index };
+}
+
+/** Zero-dependency fail-closed YAML subset parser for WAIVER-*.yaml files. */
+export function parseWaiverYaml(source) {
+  if (typeof source !== 'string') {
+    throw new TypeError('parseWaiverYaml expects a string');
+  }
+  const lines = preprocessWaiverYaml(source);
+  if (lines.length === 0) {
+    throw new Error('Unsupported waiver YAML: empty document');
+  }
+  if (lines[0].indent !== 0) {
+    throw waiverYamlError(lines[0], 'invalid top-level indentation');
+  }
+  if (lines[0].text.startsWith('-')) {
+    throw waiverYamlError(lines[0], 'top-level sequence is not supported');
+  }
+  const parsed = parseWaiverMapping(lines, 0, 0);
+  if (parsed.next !== lines.length) {
+    throw waiverYamlError(lines[parsed.next], 'unexpected indentation');
+  }
+  return parsed.value;
+}
+
+function normalizeScopeValue(value) {
+  return value.trim().replaceAll('\\', '/').replace(/^\.\//u, '').replace(/\/+$/u, '');
+}
+
+function isWildcardToken(value) {
+  return value.includes('*') || value.includes('?') || /^(?:all|any)$/iu.test(value);
+}
+
+function isDisallowedApprover(value) {
+  const lowered = value.trim().toLowerCase();
+  if (DISALLOWED_WAIVER_APPROVERS.has(lowered)) return true;
+  const parts = lowered.split(/[\s/_-]+/u).filter(Boolean);
+  return parts.length > 0 && parts.every(part => DISALLOWED_WAIVER_APPROVERS.has(part));
+}
+
+function validateWaiverDocument(doc, { relPath, expectedId, surfaceRoot, nowMs, seenIds }) {
+  const errors = [];
+  if (!isObject(doc)) {
+    return { valid: false, errors: [`Invalid waiver document ${relPath}: root must be an object`], record: null };
+  }
+  const dangerous = dangerousLegacyKey(doc);
+  if (dangerous) {
+    return { valid: false, errors: [`Invalid waiver ${relPath}: dangerous prototype key at ${dangerous}`], record: null };
+  }
+  for (const field of REQUIRED_WAIVER_FIELDS) {
+    if (!own(doc, field)) {
+      errors.push(`Invalid waiver ${relPath}: missing required field "${field}"`);
+    }
+  }
+  for (const key of Object.keys(doc)) {
+    if (!ALLOWED_WAIVER_FIELDS.has(key)) {
+      errors.push(`Invalid waiver ${relPath}: unexpected field "${key}"`);
+    }
+  }
+
+  let waiverId = null;
+  if (own(doc, 'waiver_id')) {
+    if (typeof doc.waiver_id !== 'string' || !WAIVER_ID_PATTERN.test(doc.waiver_id.trim())) {
+      errors.push(`Invalid waiver ${relPath}: waiver_id must match ^WAIVER-[A-Za-z0-9-]+$`);
+    } else {
+      waiverId = doc.waiver_id.trim();
+      if (waiverId !== expectedId) {
+        errors.push(`Invalid waiver ${relPath}: waiver_id "${waiverId}" must match filename "${expectedId}"`);
+      }
+      if (seenIds.has(waiverId)) {
+        errors.push(`Duplicate waiver_id "${waiverId}" in ${relPath}`);
+      }
+      seenIds.add(waiverId);
+    }
+  }
+
+  const normalizedScopes = [];
+  if (own(doc, 'scope_artifacts')) {
+    if (!Array.isArray(doc.scope_artifacts) || doc.scope_artifacts.length === 0) {
+      errors.push(`Invalid waiver ${relPath}: scope_artifacts must be a non-empty string array`);
+    } else {
+      for (const item of doc.scope_artifacts) {
+        if (typeof item !== 'string' || item.trim().length === 0) {
+          errors.push(`Invalid waiver ${relPath}: scope_artifacts entries must be non-empty strings`);
+          continue;
+        }
+        const trimmed = item.trim();
+        if (isWildcardToken(trimmed)) {
+          errors.push(`Invalid waiver ${relPath}: wildcard is not allowed in scope_artifacts ("${trimmed}")`);
+          continue;
+        }
+        if (isAbsolute(trimmed) || trimmed.startsWith('/') || /^[A-Za-z]:[\\/]/u.test(trimmed)) {
+          errors.push(`Invalid waiver ${relPath}: absolute path rejected in scope_artifacts ("${trimmed}")`);
+          continue;
+        }
+        if (hasTraversalSegment(trimmed)) {
+          errors.push(`Invalid waiver ${relPath}: path traversal rejected in scope_artifacts ("${trimmed}")`);
+          continue;
+        }
+        const resolvedScope = resolve(surfaceRoot, trimmed);
+        if (!contained(surfaceRoot, resolvedScope)) {
+          errors.push(`Invalid waiver ${relPath}: scope_artifacts path escapes project root ("${trimmed}")`);
+          continue;
+        }
+        normalizedScopes.push(normalizeScopeValue(trimmed));
+      }
+    }
+  }
+
+  const skippedStages = [];
+  if (own(doc, 'skipped_stages')) {
+    if (!Array.isArray(doc.skipped_stages) || doc.skipped_stages.length === 0) {
+      errors.push(`Invalid waiver ${relPath}: skipped_stages must be a non-empty string array`);
+    } else {
+      for (const item of doc.skipped_stages) {
+        if (typeof item !== 'string' || item.trim().length === 0) {
+          errors.push(`Invalid waiver ${relPath}: skipped_stages entries must be non-empty strings`);
+          continue;
+        }
+        const trimmed = item.trim();
+        if (isWildcardToken(trimmed)) {
+          errors.push(`Invalid waiver ${relPath}: wildcard is not allowed in skipped_stages ("${trimmed}")`);
+          continue;
+        }
+        skippedStages.push(trimmed);
+      }
+    }
+  }
+
+  let reason = null;
+  if (own(doc, 'reason')) {
+    if (typeof doc.reason !== 'string') {
+      errors.push(`Invalid waiver ${relPath}: reason must be a string`);
+    } else {
+      const trimmed = doc.reason.trim();
+      if (trimmed.length < 8) {
+        errors.push(`Invalid waiver ${relPath}: reason must be at least 8 non-whitespace characters`);
+      } else if (PLACEHOLDER_REASON_PATTERN.test(trimmed)) {
+        errors.push(`Invalid waiver ${relPath}: placeholder reason "${trimmed}" is not allowed`);
+      } else {
+        reason = trimmed;
+      }
+    }
+  }
+
+  const compensatingChecks = [];
+  if (own(doc, 'compensating_checks')) {
+    if (!Array.isArray(doc.compensating_checks) || doc.compensating_checks.length === 0) {
+      errors.push(`Invalid waiver ${relPath}: compensating_checks must be a non-empty array`);
+    } else {
+      for (const entry of doc.compensating_checks) {
+        if (typeof entry === 'string') {
+          const trimmed = entry.trim();
+          if (trimmed.length === 0) {
+            errors.push(`Invalid waiver ${relPath}: compensating_checks string entries must be non-empty`);
+          } else {
+            compensatingChecks.push(trimmed);
+          }
+        } else if (isObject(entry)) {
+          const extraKeys = Object.keys(entry).filter(k => !ALLOWED_COMPENSATING_CHECK_FIELDS.has(k));
+          if (extraKeys.length > 0) {
+            errors.push(`Invalid waiver ${relPath}: unsupported compensating_checks object keys (${extraKeys.join(', ')})`);
+            continue;
+          }
+          if (!own(entry, 'check') || typeof entry.check !== 'string' || entry.check.trim().length === 0) {
+            errors.push(`Invalid waiver ${relPath}: compensating_checks object must have a non-empty "check" string`);
+            continue;
+          }
+          const normalizedObj = { check: entry.check.trim() };
+          if (own(entry, 'scope')) {
+            if (typeof entry.scope !== 'string' || entry.scope.trim().length === 0) {
+              errors.push(`Invalid waiver ${relPath}: compensating_checks.scope must be a non-empty string`);
+              continue;
+            }
+            normalizedObj.scope = entry.scope.trim();
+          }
+          if (own(entry, 'evidence')) {
+            if (typeof entry.evidence !== 'string' || entry.evidence.trim().length === 0) {
+              errors.push(`Invalid waiver ${relPath}: compensating_checks.evidence must be a non-empty string`);
+              continue;
+            }
+            normalizedObj.evidence = entry.evidence.trim();
+          }
+          compensatingChecks.push(normalizedObj);
+        } else {
+          errors.push(`Invalid waiver ${relPath}: compensating_checks elements must be strings or { check, scope?, evidence? } objects`);
+        }
+      }
+    }
+  }
+
+  let approvedBy = null;
+  if (own(doc, 'approved_by')) {
+    if (typeof doc.approved_by !== 'string' || doc.approved_by.trim().length < 2) {
+      errors.push(`Invalid waiver ${relPath}: approved_by must be a string with length >= 2`);
+    } else {
+      const trimmed = doc.approved_by.trim();
+      if (isDisallowedApprover(trimmed)) {
+        errors.push(`Invalid waiver ${relPath}: non-human approved_by "${trimmed}" is not allowed`);
+      } else {
+        approvedBy = trimmed;
+      }
+    }
+  }
+
+  let approvedAt = null;
+  if (own(doc, 'approved_at')) {
+    const checkedDate = validateApprovedAt(doc.approved_at, nowMs);
+    if (!checkedDate.valid) {
+      errors.push(`Invalid waiver ${relPath}: ${checkedDate.error}`);
+    } else {
+      approvedAt = checkedDate.value;
+    }
+  }
+
+  let expiresOrExit = null;
+  if (own(doc, 'expires_or_exit')) {
+    const expiry = validateExpirySafely(doc.expires_or_exit, nowMs);
+    if (!expiry.valid) {
+      errors.push(`Invalid waiver ${relPath}: ${expiry.error}`);
+    } else if (expiry.expired) {
+      errors.push(`WAIVER_EXPIRED: ${waiverId ?? expectedId} expired on ${expiry.expiredDate} (${relPath})`);
+    } else {
+      expiresOrExit = String(doc.expires_or_exit).trim();
+    }
+  }
+
+  if (errors.length > 0) {
+    return { valid: false, errors, record: null };
+  }
+
+  return {
+    valid: true,
+    errors: [],
+    record: {
+      waiver_id: waiverId,
+      waiver_path: relPath,
+      scope_artifacts: normalizedScopes,
+      skipped_stages: skippedStages,
+      reason,
+      compensating_checks: compensatingChecks,
+      approved_by: approvedBy,
+      approved_at: approvedAt,
+      expires_or_exit: expiresOrExit,
+    },
+  };
+}
+
+function validateExpirySafely(expiresOrExit, nowMs) {
+  return isWaiverExpired(expiresOrExit, { now: nowMs });
+}
+
+function inspectContainedDir(dirPath, realRoot, label) {
+  let stat;
+  try {
+    stat = lstatOrNull(dirPath);
+  } catch (error) {
+    return { exists: false, blocked: true, error: `Cannot inspect ${label}: ${error.message}` };
+  }
+  if (!stat) return { exists: false, blocked: false, error: null };
+  if (stat.isSymbolicLink()) {
+    return { exists: true, blocked: true, error: `Waiver directory symlink rejected: ${label}` };
+  }
+  if (!stat.isDirectory()) {
+    return { exists: true, blocked: true, error: `Waiver path is not a directory: ${label}` };
+  }
+  let realDir;
+  try {
+    realDir = realpathSync(dirPath);
+  } catch (error) {
+    return { exists: true, blocked: true, error: `Cannot resolve waiver directory ${label}: ${error.message}` };
+  }
+  if (!contained(realRoot, realDir)) {
+    return { exists: true, blocked: true, error: `Waiver directory escapes project root: ${label}` };
+  }
+  return { exists: true, blocked: false, error: null };
+}
+
+/** Read-only security scan and 8-field validation of artifacts/decisions/WAIVER-*.yaml. */
+export function loadAndValidateWorkflowWaivers(projectRoot, options = {}) {
+  const surfaceRoot = resolve(projectRoot);
+  const realRoot = realpathOrResolved(projectRoot);
+  const nowMs = resolveNowMs(options.now);
+  const errors = [];
+  const warnings = [];
+  const waivers = [];
+
+  const artifactsDir = join(surfaceRoot, 'artifacts');
+  const artifactsCheck = inspectContainedDir(artifactsDir, realRoot, 'artifacts');
+  if (artifactsCheck.blocked) {
+    return { waivers: [], errors: [artifactsCheck.error], warnings: [], blocked: true };
+  }
+  if (!artifactsCheck.exists) {
+    return { waivers: [], errors: [], warnings: [], blocked: false };
+  }
+
+  const decisionsDir = join(artifactsDir, 'decisions');
+  const decisionsCheck = inspectContainedDir(decisionsDir, realRoot, 'artifacts/decisions');
+  if (decisionsCheck.blocked) {
+    return { waivers: [], errors: [decisionsCheck.error], warnings: [], blocked: true };
+  }
+  if (!decisionsCheck.exists) {
+    return { waivers: [], errors: [], warnings: [], blocked: false };
+  }
+
+  let entries;
+  try {
+    entries = readdirSync(decisionsDir).sort((a, b) => a.localeCompare(b));
+  } catch (error) {
+    return { waivers: [], errors: [`Cannot list artifacts/decisions: ${error.message}`], warnings: [], blocked: true };
+  }
+
+  const seenIds = new Set();
+  for (const name of entries) {
+    if (MISNAMED_WAIVER_PATTERN.test(name)) {
+      errors.push(`Invalid waiver filename "artifacts/decisions/${name}": must use WAIVER-<ID>.yaml extension instead of .yml or .json`);
+      continue;
+    }
+    if (!WAIVER_FILE_PATTERN.test(name)) continue;
+
+    const relPath = `artifacts/decisions/${name}`;
+    const fullPath = join(decisionsDir, name);
+    let fileStat;
+    try {
+      fileStat = lstatSync(fullPath);
+    } catch (error) {
+      errors.push(`Cannot inspect waiver ${relPath}: ${error.message}`);
+      continue;
+    }
+    if (fileStat.isSymbolicLink()) {
+      errors.push(`Waiver symlink rejected (must be a regular file): ${relPath}`);
+      continue;
+    }
+    if (!fileStat.isFile()) {
+      errors.push(`Waiver path is not a regular file: ${relPath}`);
+      continue;
+    }
+    let realFile;
+    let content;
+    try {
+      realFile = realpathSync(fullPath);
+      if (!contained(realRoot, realFile)) {
+        errors.push(`Waiver file escapes project root: ${relPath}`);
+        continue;
+      }
+      content = readFileSync(realFile, 'utf8');
+    } catch (error) {
+      errors.push(`Cannot read waiver ${relPath}: ${error.message}`);
+      continue;
+    }
+
+    let parsedDoc;
+    try {
+      parsedDoc = parseWaiverYaml(content);
+    } catch (error) {
+      errors.push(`Invalid waiver YAML in ${relPath}: ${error.message}`);
+      continue;
+    }
+
+    const expectedId = name.slice(0, -'.yaml'.length);
+    const validated = validateWaiverDocument(parsedDoc, {
+      relPath,
+      expectedId,
+      surfaceRoot,
+      nowMs,
+      seenIds,
+    });
+    if (!validated.valid) {
+      errors.push(...validated.errors);
+      continue;
+    }
+    waivers.push(validated.record);
+  }
+
+  return {
+    waivers,
+    errors,
+    warnings,
+    blocked: errors.length > 0,
+  };
+}
+
+function matchWaiverScope(scopeArtifacts, targetCandidates) {
+  const scopes = new Set(scopeArtifacts.map(normalizeScopeValue));
+  return targetCandidates.some(candidate => typeof candidate === 'string' && candidate.trim().length > 0 && scopes.has(normalizeScopeValue(candidate)));
+}
+
+function isPathPredecessor(entry) {
+  return entry.includes('/') || entry.includes('\\') || /\.[a-z0-9]+$/iu.test(entry) || isAbsolute(entry) || hasTraversalSegment(entry);
+}
+
+function inferPredecessorStageAliases(pred, { isPath }) {
+  if (!isPath) return [pred.trim()];
+  const normalized = normalizeScopeValue(pred);
+  const aliases = new Set(['required-predecessors', 'required_predecessors', normalized]);
+  const lowered = normalized.toLowerCase();
+  if (lowered.startsWith('artifacts/requirements/')) {
+    aliases.add('requirement');
+    aliases.add('requirements');
+  } else if (lowered.startsWith('artifacts/user-stories/')) {
+    aliases.add('user-story');
+    aliases.add('user_story');
+  } else if (lowered.startsWith('artifacts/prd/features/')) {
+    aliases.add('prd-feature');
+    aliases.add('feature');
+  } else if (lowered.startsWith('artifacts/scenarios/')) {
+    aliases.add('scenario-script');
+    aliases.add('scenario');
+  } else if (lowered.startsWith('artifacts/design/')) {
+    aliases.add('design-spec');
+    aliases.add('design');
+  } else if (lowered.startsWith('artifacts/decisions/')) {
+    aliases.add('decision');
+  } else if (lowered.startsWith('artifacts/specs/')) {
+    aliases.add('spec');
+  } else if (lowered.startsWith('artifacts/tests/e2e/')) {
+    aliases.add('e2e');
+    aliases.add('e2e_test');
+  } else if (lowered.startsWith('artifacts/processes/')) {
+    aliases.add('process-governance');
+    aliases.add('process');
+  }
+  return [...aliases];
+}
+
+function extractTargetCandidates(projectRoot, target) {
+  if (typeof target !== 'string' || target.trim().length === 0) return [];
+  const surfaceRoot = resolve(projectRoot);
+  const realRoot = realpathOrResolved(projectRoot);
+  if (hasTraversalSegment(target)) return [];
+  const surface = isAbsolute(target) ? resolve(target) : resolve(surfaceRoot, target);
+  if (!contained(surfaceRoot, surface)) return [];
+  const candidates = [];
+  const relSurface = normalizeScopeValue(relative(surfaceRoot, surface));
+  if (relSurface) candidates.push(relSurface);
+  try {
+    const stat = lstatOrNull(surface);
+    if (stat && !stat.isSymbolicLink() && statSync(surface).isFile()) {
+      const real = realpathSync(surface);
+      if (contained(realRoot, real)) {
+        const relReal = normalizeScopeValue(relative(realRoot, real));
+        if (relReal && !candidates.includes(relReal)) candidates.push(relReal);
+        const text = readFileSync(real, 'utf8');
+        const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---/u.exec(text);
+        if (fmMatch) {
+          const idMatch = /^id:\s*["']?([A-Za-z0-9._-]+)["']?\s*$/mu.exec(fmMatch[1]);
+          if (idMatch?.[1]) candidates.push(idMatch[1]);
+        }
+      }
+    }
+  } catch {
+    // Ignore unreadable target metadata here; security checks handle invalid targets separately.
+  }
+  return candidates;
+}
+
+function dedupeAppliedWaivers(waivers) {
+  const seen = new Set();
+  const result = [];
+  for (const w of waivers) {
+    if (seen.has(w.waiver_id)) continue;
+    seen.add(w.waiver_id);
+    result.push({
+      waiver_id: w.waiver_id,
+      waiver_path: w.waiver_path,
+      scope_artifacts: [...w.scope_artifacts],
+      skipped_stages: [...w.skipped_stages],
+      reason: w.reason,
+      compensating_checks: w.compensating_checks.map(c => (typeof c === 'string' ? c : { ...c })),
+      approved_by: w.approved_by,
+      approved_at: w.approved_at,
+      expires_or_exit: w.expires_or_exit,
+    });
+  }
+  return result;
+}
+
+function fixedOutput({ status, profile, executionMode, workerPath, checklistPaths, validators, templatePaths, appliedWaivers = [], diagnostics }) {
   return {
     status,
     schema: profile?.format === 'yaml' ? 'artifact-workflow-profile' : profile?.format === 'json' ? 'legacy-artifact-review' : null,
@@ -518,39 +1372,48 @@ function fixedOutput({ status, profile, executionMode, workerPath, checklistPath
     checklist_paths: checklistPaths,
     validators,
     template_paths: templatePaths,
+    applied_waivers: appliedWaivers,
     diagnostics,
     next: status === 'OK'
       ? 'Invoke the resolved workflow.'
       : status === 'BLOCKED'
-        ? 'Fix blocked profile, worker, resource, or validator failures and run this check again.'
+        ? 'Fix blocked profile, worker, resource, waiver, or validator failures and run this check again.'
         : 'Add the missing project markers, profile mapping, or resource and run this check again.',
   };
 }
 
 /** The single readiness resolver used by source and both adapters. */
-export async function buildCheckerOutput({ root, profilePath, intent = 'review', domain, runValidatorCommands = true, target, phase = 'draft' }) {
+export async function buildCheckerOutput({ root, profilePath, intent = 'review', domain, runValidatorCommands = true, target, phase = 'draft', now }) {
   const projectRoot = resolve(root);
   const formal = phase !== 'draft';
   if (!['draft', 'handoff', 'execute'].includes(phase) || formal && (intent !== 'generate' || domain !== 'spec' || !target || !runValidatorCommands || profilePath)) {
-    return fixedOutput({ status: 'BLOCKED', profile: null, executionMode: null, workerPath: null, checklistPaths: [], validators: [], templatePaths: [], diagnostics: ['Invalid formal request: requires generate/spec, target, canonical profile and actual validator execution.'] });
+    return fixedOutput({ status: 'BLOCKED', profile: null, executionMode: null, workerPath: null, checklistPaths: [], validators: [], templatePaths: [], appliedWaivers: [], diagnostics: ['Invalid formal request: requires generate/spec, target, canonical profile and actual validator execution.'] });
   }
   if (!VALID_ACTIONS.has(intent)) {
     return fixedOutput({
       status: 'BLOCKED', profile: null, executionMode: null, workerPath: null,
-      checklistPaths: [], validators: [], templatePaths: [],
+      checklistPaths: [], validators: [], templatePaths: [], appliedWaivers: [],
       diagnostics: [`Unsupported action: ${String(intent)}`],
     });
   }
   if (typeof domain !== 'string' || !VALID_DOMAIN.test(domain)) {
     return fixedOutput({
       status: 'BLOCKED', profile: null, executionMode: null, workerPath: null,
-      checklistPaths: [], validators: [], templatePaths: [],
+      checklistPaths: [], validators: [], templatePaths: [], appliedWaivers: [],
       diagnostics: [`Invalid or missing domain: ${String(domain)}`],
     });
   }
   const executionRoot = realpathOrResolved(root);
   const warnings = [];
   const problems = [];
+  const appliedWaivers = [];
+  let predecessorBlocked = false;
+  let formalBlocked = false;
+
+  const waiverScan = loadAndValidateWorkflowWaivers(projectRoot, { now });
+  if (waiverScan.warnings.length > 0) warnings.push(...waiverScan.warnings);
+  if (waiverScan.errors.length > 0) problems.push(...waiverScan.errors);
+
   const hasConfig = existsSync(join(projectRoot, 'artifact-graph.config.yaml'));
   const hasArtifacts = existsSync(join(projectRoot, 'artifacts')) && statSync(join(projectRoot, 'artifacts')).isDirectory();
   if (!hasConfig && !hasArtifacts) problems.push('Missing artifact-graph.config.yaml and artifacts/');
@@ -574,7 +1437,6 @@ export async function buildCheckerOutput({ root, profilePath, intent = 'review',
   let templatePaths = [];
   let validators = [];
   let needsInputExit = false;
-  let formalBlocked = false;
 
   if (domainConfig || noProfileAudit) {
     executionMode = domainConfig?.worker?.skill ? 'project-worker' : 'public-worker';
@@ -618,11 +1480,100 @@ export async function buildCheckerOutput({ root, profilePath, intent = 'review',
       if (intent === 'audit' && domain === 'release-gate' && checklistPaths.length === 0) {
         problems.push('Audit release-gate requires at least one readable checklist; validator or worker declarations are not reviewable release material');
       }
+
+      const declaredPredecessors = Array.isArray(domainConfig.required_predecessors)
+        ? domainConfig.required_predecessors
+        : [];
+      if (declaredPredecessors.length > 0) {
+        const pathEntries = [];
+        const stageEntries = [];
+        for (const rawEntry of declaredPredecessors) {
+          if (typeof rawEntry !== 'string' || rawEntry.trim().length === 0) {
+            problems.push(`Invalid required_predecessors entry: ${String(rawEntry)}`);
+            predecessorBlocked = true;
+            continue;
+          }
+          const trimmedEntry = rawEntry.trim();
+          if (isPathPredecessor(trimmedEntry)) pathEntries.push(trimmedEntry);
+          else stageEntries.push(trimmedEntry);
+        }
+
+        const missingItems = [];
+        if (pathEntries.length > 0) {
+          const predChecked = validateResourcePaths(pathEntries, projectRoot);
+          for (const detail of predChecked.details) {
+            if (!detail.error) continue;
+            if (detail.kind === 'missing') {
+              missingItems.push({
+                label: detail.source,
+                targetCandidates: [normalizeScopeValue(detail.source)],
+                stageAliases: inferPredecessorStageAliases(detail.source, { isPath: true }),
+              });
+            } else {
+              problems.push(detail.error);
+              predecessorBlocked = true;
+            }
+          }
+        }
+        if (stageEntries.length > 0) {
+          const targetCandidates = extractTargetCandidates(executionRoot, target);
+          const effectiveTargets = targetCandidates.length > 0
+            ? targetCandidates
+            : [domain, `${intent}.${domain}`];
+          for (const stageName of stageEntries) {
+            missingItems.push({
+              label: stageName,
+              targetCandidates: effectiveTargets,
+              stageAliases: inferPredecessorStageAliases(stageName, { isPath: false }),
+            });
+          }
+        }
+
+        if (missingItems.length > 0) {
+          const matchedForMissing = [];
+          const uncovered = [];
+          for (const item of missingItems) {
+            const matchedWaiver = !waiverScan.blocked
+              ? waiverScan.waivers.find(
+                  waiver => matchWaiverScope(waiver.scope_artifacts, item.targetCandidates)
+                    && item.stageAliases.some(alias => waiver.skipped_stages.includes(alias)),
+                )
+              : null;
+            if (matchedWaiver) matchedForMissing.push(matchedWaiver);
+            else uncovered.push(item);
+          }
+          if (uncovered.length > 0) {
+            predecessorBlocked = true;
+            for (const item of uncovered) {
+              problems.push(`Missing required predecessor without valid auditable waiver: ${item.label}`);
+            }
+          } else {
+            appliedWaivers.push(...matchedForMissing);
+          }
+        }
+      }
+
       if (formal && validatorPaths.length === 0) problems.push('Formal SPEC requires at least one validator in the canonical profile');
       if (formal && problems.length === 0) {
-        const checked = await checkFormalSpecReview({ root: executionRoot, target });
-        problems.push(...checked.diagnostics);
-        formalBlocked = checked.status === 'BLOCKED';
+        const formalChecked = await checkFormalSpecReview({ root: executionRoot, target });
+        if (formalChecked.status === 'BLOCKED') {
+          problems.push(...formalChecked.diagnostics);
+          formalBlocked = true;
+        } else if (formalChecked.status !== 'OK') {
+          const targetCandidates = extractTargetCandidates(executionRoot, target);
+          const matchedWaiver = !waiverScan.blocked && targetCandidates.length > 0
+            ? waiverScan.waivers.find(
+                waiver => matchWaiverScope(waiver.scope_artifacts, targetCandidates)
+                  && waiver.skipped_stages.includes('formal-spec-review'),
+              )
+            : null;
+          if (matchedWaiver) {
+            appliedWaivers.push(matchedWaiver);
+          } else {
+            problems.push(...formalChecked.diagnostics);
+            formalBlocked = true;
+          }
+        }
       }
       if (runValidatorCommands && intent !== 'audit' && (!formal || problems.length === 0)) {
         const validatorRun = runValidators(validatorPaths, { root: executionRoot, intent, domain, target, phase });
@@ -641,17 +1592,19 @@ export async function buildCheckerOutput({ root, profilePath, intent = 'review',
     }
   }
 
-  if (formal && problems.length === 0) {
-    const checked = await checkFormalSpecReview({ root: executionRoot, target });
-    problems.push(...checked.diagnostics);
-    formalBlocked = checked.status === 'BLOCKED';
-  }
-
   // @feature ACA17
+  // @feature ACA31
   // @decision D-ACA-17
-  // BLOCKED issues (non-0/2 exit, signal, timeout, security, path) always override exit 2 (NEEDS_INPUT).
-  const isBlocked = formalBlocked || problems.some(item => BLOCKED_PATTERN.test(item));
+  // @decision D-ACA-39
+  // BLOCKED issues (non-0/2 exit, signal, timeout, security, path, waiver/predecessor) always override exit 2 (NEEDS_INPUT).
+  const isBlocked = formalBlocked || waiverScan.blocked || predecessorBlocked || problems.some(item => BLOCKED_PATTERN.test(item));
   const status = problems.length === 0 ? 'OK' : isBlocked ? 'BLOCKED' : needsInputExit ? 'NEEDS_INPUT' : 'NEEDS_INPUT';
+  const effectiveAppliedWaivers = status === 'OK' ? dedupeAppliedWaivers(appliedWaivers) : [];
+  for (const waiver of effectiveAppliedWaivers) {
+    warnings.push(
+      `Applied auditable waiver ${waiver.waiver_id} (skipped stages [${waiver.skipped_stages.join(', ')}] are waived with trace only and NOT marked passed).`,
+    );
+  }
   const output = fixedOutput({
     status,
     profile,
@@ -660,6 +1613,7 @@ export async function buildCheckerOutput({ root, profilePath, intent = 'review',
     checklistPaths,
     validators,
     templatePaths,
+    appliedWaivers: effectiveAppliedWaivers,
     diagnostics: [...warnings, ...problems],
   });
   if (formal && status === 'OK') output.next = `Run the project's existing complete verification gate, then continue ${phase === 'execute' ? 'implementation' : 'the approved handoff'}; do not generate or overwrite the SPEC.`;

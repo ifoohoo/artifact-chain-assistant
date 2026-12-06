@@ -82,6 +82,7 @@ description: artifact-chain-assistant 插件内的统一路由入口。用户用
 **应用规则**：
 
 - 模糊的项目任务（"制品链下一步该做什么"、"制品链该从哪里入手"）路由 `artifact-chain-where-am-i`。
+- 跨模块复杂诉求、新产品或新技能族立项、方案路线拉齐路由 `demand-proof`（无需项目预先配置 `artifact-graph.config.yaml`，完成双盲双向印证、四层分层成稿与双轨盲审拍板后，再交接 `artifact-chain-requirements` 或 `spec-author`；日常单点修 Bug 或简单问答不触发）。
 - 收集想法、查询或更新需求、把需求承接到迭代 SPEC 时路由 `artifact-chain-requirements`。收集和只读查询不要求项目先有配置或 Registry。
 - 环境诊断（"制品链环境准备好了吗"、"检查 artifact-chain 环境"）路由 `artifact-chain-setup`。
 - 写入初始化（"初始化制品链"、"怎么开始使用 artifact-chain-assistant"）先路由 `artifact-chain-setup`：setup 默认只读诊断，机械安装步骤（装 CLI、装 hooks、注入 `AGENTS.md` 触发块、`CLAUDE.md` 薄指针）经用户明确确认后由 setup 直接执行；仅当涉及项目级配置决策（制品类型裁剪、config 合同内容、版本锁 bootstrap 决策、完整工作法章节）时才进入 `artifact-chain-bootstrap`；未获确认不得建议执行任何写操作。
@@ -116,7 +117,10 @@ description: artifact-chain-assistant 插件内的统一路由入口。用户用
 11. **图专业证明或 health 扫描**（图专业证明、check-professional、read-proof、制品链 health、图健康扫描、读取图证明）
     - 目标：`artifact-audit`（`artifact-audit health` 路由到 `artifact-graph check-professional` 与 `read-proof`；capability 和 release-gate 走原范围）
     - 最小提示词：`请用 artifact-audit health 做图专业扫描；若需要证明文件，再给出绝对输出路径并用 read-proof 阅读。`
-12. **意图不明确时输出追问示例**：
+12. **跨模块复杂诉求、新产品/新技能族立项或整体路线拉齐**（复杂需求对齐、前置正向证明、新产品立项、新技能族立项、拉齐整体路线、demand-proof）
+    - 目标：`demand-proof`（零仓库前置入口，无需预先配置 `artifact-graph.config.yaml`；依次完成双盲双向印证、四层分层成稿与三步通用证伪及双轨盲审收口，呈交用户拍板后无缝交接 `artifact-chain-requirements` 或 `spec-author`）
+    - 最小提示词：`请使用 demand-proof 对这项复杂诉求开展双盲双向印证、四层分层成稿与独立证伪盲审，拍板后再交接下游需求或规格入口。`
+13. **意图不明确时输出追问示例**：
 
 ```
 您的意图不太明确，请告诉我更多信息：

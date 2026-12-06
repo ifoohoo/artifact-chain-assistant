@@ -53,6 +53,10 @@
               "type": "array",
               "items": { "type": "string" }
             },
+            "required_predecessors": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
             "worker": {
               "type": "object",
               "additionalProperties": false,
