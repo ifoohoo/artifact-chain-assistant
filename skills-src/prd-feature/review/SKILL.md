@@ -70,7 +70,7 @@ node <plugin-root>/scripts/check-workflow-profile.mjs \
 
 - 读取目标 PRD 的 frontmatter 和正文，从 `artifact-graph.config.yaml` 加载 ID pattern、类型配置与路径。
 - 运行 `artifact-graph query --from <ID>` 与 `artifact-graph context --target <type>:<ID> --mode implementation` 检查上下游关系与实现状态。
-- 消费 `profile_resolution` 中的 `checklist_paths` 和 `validators` 作为审阅依据。
+- 消费 `profile_resolution` 中的 `checklist_paths` 和 `validators` 作为审阅依据；并运行 `node <plugin-root>/scripts/check-artifact-prose.mjs --root <project-root> --changed-only --format json` 收集中文可读性与术语禁词前置证据交独立审阅者核验。
 
 ### 2. 独立只读 SubAgent 四维语义审查与脚本硬校验（双检闭环）
 

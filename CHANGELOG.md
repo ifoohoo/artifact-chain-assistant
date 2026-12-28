@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 1.4.1
+
+### Added
+
+- Added shared Chinese style blueprints (`templates/_registers/{product-and-scenario-style,technical-design-style,ui-microcopy-style,blind-review-rubric}.md`), three positive Chinese exemplars (`templates/core/{feature,scenario,design}/exemplar.zh-CN.md`), a reusable UI microcopy glossary, and a 6-step glossary localization workflow reference (`skills-src/artifact-chain-bootstrap/references/`).
+- Added the single-file read-only prose and glossary gate (`scripts/check-artifact-prose.mjs`) and shared helper library (`scripts/lib/chinese-readability.mjs`) with diff-line scoping (`--changed-only`), 7-layer Markdown stripping, dynamic glossary table parsing, and strict `BLOCK` / `WARN` grading without modifying the `artifact-graph` kernel.
+- Wired lightweight glossary and prose-gate pointers across authoring, requirements, demand-proof, review, and repair skills across Claude Code, Codex, and Kimi Code adapters.
+
+### Fixed
+
+- Isolated negative CLI discovery tests (`doctor.test.mjs`, `runtime-resolver.test.mjs`) and real Studio handshake tests (`artifact-workbench.test.mjs`) from host-global `artifact-graph` binaries and user-home Studio runtime state.
+
 ## 1.4.0
 
 ### Added

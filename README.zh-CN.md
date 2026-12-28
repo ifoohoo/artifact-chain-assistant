@@ -24,6 +24,7 @@
 
 ### 1. 主线公开技能
 
+- **`demand-proof`（零仓前置正向证明与需求对齐）**：面向跨模块复杂诉求、新产品或新技能族立项，在无需预建 `artifact-graph.config.yaml` 的前提下完成双盲双向印证、由粗到细四层推演与通用反例盲审，确认后无缝交接给 `artifact-chain-requirements` 或 `spec-author`。
 - **`artifact-chain-where-am-i`（搜索优先分诊与盘点）**：在修改代码或文档前检索项目制品图与目录证据，回答“现在有什么、缺什么、下一步走哪条路径”，区分新功能、缺文档、缺陷修复与续接任务，全程保持只读。
 - **`artifact-chain-bootstrap`（按需初始化与裁剪）**：经用户授权后引导首次接入、配置迁移或修复，结合项目形态裁剪 `artifact-graph.config.yaml`、模板、`AGENTS.md`/`CLAUDE.md` 触发块、初始版本锁与可选 Git Hook。
 - **`artifact-chain-maintainer`（日常版本锁与钩子维护）**：面向已建立制品链的项目，负责 `--changed-only` 增量刷锁、严格锁审计、`doctor` 体检以及 Git Hook 安装与幂等卸载（`hooks uninstall`）。
@@ -103,14 +104,14 @@ node "$PLUGIN_ROOT/scripts/check-workflow-profile.mjs" \
   - **Qoder**：从 `artifact-skill-set` 市场安装并发现共享 `skills/**`，诊断统一调用插件根 `scripts/doctor.mjs`。
   - **Google Antigravity**：全局插件目录安装读取根 `plugin.json`（仅官方白名单字段）、`skills/**` 与配套受管脚本，同样调用插件根 `scripts/doctor.mjs`。
   - **双向一致性、阅读交付与工作台委托**：配套 `artifact-graph` 的 `implementationSurface` 入口认领以及 `alignment-audit` / `alignment-lock` 跨仓互锁检查；同时提供纯静态离线阅读装配工具（`scripts/lib/artifact-reading.mjs`）和只读快照导出及 `skill-family-studio` 外部工作台委托入口（`scripts/lib/artifact-workbench.mjs`）。
-  - **可插拔领域画像包、语义分诊与 AI 首轮双检**：支持 `skill-family`（L1→L2 阶梯与 `skill-family-test` 绑定）、`software-engineering`（Web/API/CLI/桌面与 `e2e-test` 等专业挂载）和 `portfolio-governance` 多画像安全叠加；支持通过 `artifact-graph triage` / `impact --triage` 区分纯文字润色免重审与实质契约变动；并在制品生成与修订流中内置“确定性脚本校验 + 独立只读子智能体语义自审 + 归并修正”后台 AI 首轮双检三拍工作流。
+  - **可插拔领域画像包、语义分诊与 AI 首轮双检**：支持 `skill-family`（L1→L2 阶梯与 `skill-family-test` 绑定）、`software-engineering`（Web/API/CLI/桌面与 `e2e-test` 等专业挂载）、`portfolio-governance` 与 `process-governance`（业务流程治理）多画像安全叠加；支持通过 `artifact-graph triage` / `impact --triage` 区分纯文字润色免重审与实质契约变动，并支持结构化豁免（`WAIVER-*.yaml`）；在制品生成与修订流中内置“确定性脚本校验 + 独立只读子智能体语义自审 + 归并修正”后台 AI 首轮双检三拍工作流。
   - **硬门禁归属**：真正的提交与发布硬门禁始终是仓库自身的 Git Hook 与 CI，宿主侧技能与钩子仅提供引导与辅助校验。
 
 ## 兼容矩阵
 
 | 插件 | 运行时 | 安装 |
 | --- | --- | --- |
-| `artifact-chain-assistant` 1.4.0 | `artifact-graph` 1.4.0 | `pnpm add -D artifact-graph@1.4.0` |
+| `artifact-chain-assistant` 1.4.1 | `artifact-graph` 1.4.0 | `pnpm add -D artifact-graph@1.4.0` |
 
 ## 安装
 
@@ -131,7 +132,7 @@ codex plugin add artifact-chain-assistant@artifact-skill-set
 /plugin install artifact-chain-assistant@artifact-skill-set
 ```
 
-> **SSH 与市场说明：** Claude Code 默认通过 SSH 拉取 GitHub 市场条目；若本机未配置 GitHub SSH 密钥，请设置 `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` 或使用 `https://` 地址添加市场（见 [使用 HTTPS 代替 SSH](https://github.com/ifoohoo/artifact-skill-set#using-https-instead-of-ssh)）。`ifoohoo/artifact-skill-set` 为独立公开市场，需该市场已上架并启用 `artifact-chain-assistant` 1.4.0 后上述市场安装命令方可拉取。
+> **SSH 与市场说明：** Claude Code 默认通过 SSH 拉取 GitHub 市场条目；若本机未配置 GitHub SSH 密钥，请设置 `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` 或使用 `https://` 地址添加市场（见 [使用 HTTPS 代替 SSH](https://github.com/ifoohoo/artifact-skill-set#using-https-instead-of-ssh)）。`ifoohoo/artifact-skill-set` 为独立公开市场，需该市场已上架并启用 `artifact-chain-assistant` 1.4.1 后上述市场安装命令方可拉取。
 
 ```text
 # 2c. Kimi Code 插件安装（交互式，安装或升级后执行 /reload 或重开会话生效）
@@ -151,7 +152,7 @@ qodercli plugin list --json
 
 ## 快速开始
 
-1. 安装插件 1.4.0（见上节）并在目标仓库安装精确版本运行时：`pnpm add -D artifact-graph@1.4.0`。
+1. 安装插件 1.4.1（见上节）并在目标仓库安装精确版本运行时：`pnpm add -D artifact-graph@1.4.0`。
 2. 运行 `artifact-graph doctor --root . --format json` 验证运行时与原生模块绑定正常。
 3. 首次接入项目时调用 `artifact-chain-setup` 体检，再按需授权 `artifact-chain-bootstrap` 初始化。
 4. 日常收集需求与双维状态核查调用 `artifact-chain-requirements`；代码或制品改动后调用 `artifact-chain-maintainer` 刷新并审计版本锁。

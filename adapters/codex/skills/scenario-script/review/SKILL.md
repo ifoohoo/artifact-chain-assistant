@@ -86,7 +86,7 @@ node <plugin-root>/scripts/check-workflow-profile.mjs \
 ### 1. inspect（参见 `references/inspect.md`，只读采集）
 
 - 读取场景剧本 frontmatter 与正文，加载 `artifact-graph.config.yaml` 与项目模板/治理文档，派生合法字段、status 枚举与章节结构。
-- 运行 `artifact-graph query --from <ID>` 检查上下游关系，严格区分“引用不存在 ID（错）”与“尚未挂接功能制品（发现级暂态，不判 fail）”。
+- 运行 `artifact-graph query --from <ID>` 检查上下游关系，严格区分“引用不存在 ID（错）”与“尚未挂接功能制品（发现级暂态，不判 fail）”；同步运行 `node <plugin-root>/scripts/check-artifact-prose.mjs --root <project-root> --changed-only --format json` 作为中文可读性与术语禁词前置证据交独立审阅者核验。
 
 ### 2. 独立只读 SubAgent 六维语义审查与脚本硬校验（双检闭环）
 

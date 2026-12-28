@@ -1,9 +1,24 @@
 #!/usr/bin/env node
-// @scenario S-01 @feature ACA1
-// 模板目录完整性检查：校验 core 和 extended 下每个类型目录至少包含 starter.md 和 review-checklist.md
+// @scenario S-01 @feature ACA1 @feature ACA33 @scenario S-167
+// 模板目录完整性与正例/语域卡合规检查
 import { readFile, readdir, stat } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  AI_CLICHE_RE,
+  HARDENED_ABSOLUTE_PATH_RE,
+  MAX_PAREN_CJK,
+  META_ECHO_RE,
+  PRODUCT_MAX_SENTENCE_CJK,
+  RUBRIC_MAX_CJK,
+  STYLE_CARD_MAX_CJK,
+  TECHNICAL_MAX_SENTENCE_CJK,
+  TEMPLATE_DEPRECATED_JARGON_RE as DEPRECATED_JARGON_RE,
+  checkChineseReadability,
+  countCjkChars,
+  estimateTokens,
+  parseFrontmatter,
+} from './lib/chinese-readability.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const templatesDir = join(root, 'templates');
@@ -60,6 +75,7 @@ const PROHIBITED_LITERALS = [
   /\bsqlite\b/i,
 ];
 const ABSOLUTE_PATH_RE = /(?:^|\s)\/(?:Users|home|opt|var|tmp|etc)\b/;
+const ECHO_STARTER_TYPES = ['scenario', 'feature', 'design'];
 
 /**
  * Detect professional families under skills-src: a directory is a professional
@@ -99,26 +115,120 @@ async function collectMarkdownFiles(dir) {
 }
 
 /**
- * Parse YAML frontmatter fields from a markdown file.
- * Returns the raw frontmatter block and parsed { name, description, extra }.
+ * 校验 templates/_registers/*.md：写作规范卡 <= 750 汉字、盲审标准 <= 1800 汉字，
+ * 且全量无绝对路径、无禁用字面量并通过 4 项中文可读性硬红线。
  */
-function parseFrontmatter(content) {
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
-  if (!match) return { raw: null, fields: {} };
-  const raw = match[1];
-  const fields = {};
-  for (const line of raw.split('\n')) {
-    const m = line.match(/^(\w[\w-]*):\s*(.*)$/);
-    if (m) fields[m[1]] = m[2].trim();
+export async function checkRegisterCards(targetTemplatesDir = templatesDir) {
+  const violations = [];
+  const registersDir = join(targetTemplatesDir, '_registers');
+  if (!(await isDir(registersDir))) {
+    violations.push('templates/_registers: directory is missing');
+    return violations;
   }
-  return { raw, fields };
+  const files = await collectMarkdownFiles(registersDir);
+  for (const filePath of files) {
+    const relPath = relative(targetTemplatesDir, filePath);
+    const content = await readFile(filePath, 'utf8');
+    const fileName = filePath.split(/[/\\]/).pop() || '';
+    const cjkTotal = countCjkChars(content);
+    if (/rubric/i.test(fileName)) {
+      if (cjkTotal > RUBRIC_MAX_CJK) {
+        violations.push(`${relPath}: CJK char count ${cjkTotal} exceeds ${RUBRIC_MAX_CJK}`);
+      }
+    } else if (/style\.md$/i.test(fileName)) {
+      if (cjkTotal > STYLE_CARD_MAX_CJK) {
+        violations.push(`${relPath}: CJK char count ${cjkTotal} exceeds ${STYLE_CARD_MAX_CJK}`);
+      }
+    }
+    if (HARDENED_ABSOLUTE_PATH_RE.test(content)) {
+      violations.push(`${relPath}: contains absolute path`);
+    }
+    for (const pattern of PROHIBITED_LITERALS) {
+      if (pattern.test(content)) {
+        violations.push(`${relPath}: contains prohibited literal matching ${pattern}`);
+      }
+    }
+    const maxSentenceCjk = /(?:technical|design|rubric)/i.test(fileName)
+      ? TECHNICAL_MAX_SENTENCE_CJK
+      : PRODUCT_MAX_SENTENCE_CJK;
+    violations.push(...checkChineseReadability(relPath, content, { isRegister: true, maxSentenceCjk }));
+  }
+  return violations;
+}
+
+/**
+ * 校验指定 core 类型的 starter.md 在剥离 HTML 注释后不含元指令回声句。
+ */
+export async function checkStarterNoEcho(
+  targetTemplatesDir = templatesDir,
+  types = ECHO_STARTER_TYPES,
+) {
+  const violations = [];
+  for (const typeName of types) {
+    const starterPath = join(targetTemplatesDir, 'core', typeName, 'starter.md');
+    let content;
+    try {
+      content = await readFile(starterPath, 'utf8');
+    } catch {
+      violations.push(`core/${typeName}/starter.md: missing starter file`);
+      continue;
+    }
+    const stripped = content.replace(/<!--[\s\S]*?-->/g, '');
+    const m = stripped.match(META_ECHO_RE);
+    if (m) {
+      violations.push(`core/${typeName}/starter.md: contains meta-instruction echo "${m[0]}" outside HTML comments`);
+    }
+  }
+  return violations;
+}
+
+/**
+ * 递归扫描 templates 下全部 exemplar*.md，校验合规文头字段、绝对路径与禁用字面量。
+ */
+export async function checkExemplars(targetTemplatesDir = templatesDir) {
+  const violations = [];
+  const allMd = await collectMarkdownFiles(targetTemplatesDir);
+  const exemplars = allMd.filter((p) => /^exemplar.*\.md$/i.test(p.split(/[/\\]/).pop() || ''));
+  for (const filePath of exemplars) {
+    const relPath = relative(targetTemplatesDir, filePath);
+    const content = await readFile(filePath, 'utf8');
+    const { raw, fields } = parseFrontmatter(content);
+    if (raw === null) {
+      violations.push(`${relPath}: missing YAML frontmatter`);
+    } else {
+      if (!fields.copyright_holder) {
+        violations.push(`${relPath}: missing non-empty frontmatter field "copyright_holder"`);
+      }
+      if (!fields.origin) {
+        violations.push(`${relPath}: missing non-empty frontmatter field "origin"`);
+      }
+      if (fields.license !== 'Apache-2.0') {
+        violations.push(`${relPath}: frontmatter field "license" must equal "Apache-2.0" (got "${fields.license || ''}")`);
+      }
+    }
+    if (HARDENED_ABSOLUTE_PATH_RE.test(content)) {
+      violations.push(`${relPath}: contains absolute path`);
+    }
+    for (const pattern of PROHIBITED_LITERALS) {
+      if (pattern.test(content)) {
+        violations.push(`${relPath}: contains prohibited literal matching ${pattern}`);
+      }
+    }
+    if (/\.zh-CN\.md$/i.test(filePath)) {
+      const maxSentenceCjk = relPath.includes('design/')
+        ? TECHNICAL_MAX_SENTENCE_CJK
+        : PRODUCT_MAX_SENTENCE_CJK;
+      violations.push(...checkChineseReadability(relPath, content, { isRegister: false, maxSentenceCjk }));
+    }
+  }
+  return violations;
 }
 
 /**
  * Check professional family contract compliance.
  * Returns array of error strings.
  */
-async function checkProfessionalFamilies(skillsSrcDir) {
+export async function checkProfessionalFamilies(skillsSrcDir) {
   const errors = [];
   const families = await discoverProfessionalFamilies(skillsSrcDir);
 
@@ -326,23 +436,52 @@ async function main() {
     }
   }
 
-  if (errors.length > 0) {
+  const policyViolations = [
+    ...(await checkRegisterCards(templatesDir)),
+    ...(await checkStarterNoEcho(templatesDir)),
+    ...(await checkExemplars(templatesDir)),
+  ];
+
+  if (errors.length > 0 || policyViolations.length > 0) {
     for (const err of errors) {
       console.error(
         `Template integrity violation: ${err.type} is missing ${err.missing.join(', ')}`
       );
     }
-    console.error(
-      `\n${errors.length} type(s) have incomplete templates. ` +
-        `Each type directory must contain: ${REQUIRED_FILES.join(', ')}`
-    );
+    if (errors.length > 0) {
+      console.error(
+        `\n${errors.length} type(s) have incomplete templates. ` +
+          `Each type directory must contain: ${REQUIRED_FILES.join(', ')}`
+      );
+    }
+    for (const msg of policyViolations) {
+      console.error(`Template policy violation: ${msg}`);
+    }
     process.exitCode = 1;
   } else {
     console.log(
       `Template integrity check passed: ${extendedTypes.length} extended type(s) have ` +
-        'required files and catalog coverage.'
+        'required files, catalog coverage, and register/starter/exemplar policy compliance.'
     );
   }
 }
 
-main();
+export {
+  AI_CLICHE_RE,
+  DEPRECATED_JARGON_RE,
+  HARDENED_ABSOLUTE_PATH_RE,
+  MAX_PAREN_CJK,
+  META_ECHO_RE,
+  PRODUCT_MAX_SENTENCE_CJK,
+  RUBRIC_MAX_CJK,
+  STYLE_CARD_MAX_CJK,
+  TECHNICAL_MAX_SENTENCE_CJK,
+  checkChineseReadability,
+  countCjkChars,
+  estimateTokens,
+  parseFrontmatter,
+};
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

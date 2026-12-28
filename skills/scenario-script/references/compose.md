@@ -59,6 +59,7 @@
 - 不写设计理由、不写宣传、不写观点。
 - 写作惯性约束（视角锁定、语体一致、一句一事、`### 预期结果` 写正向状态等八条）统一维护在
   `references/writing-style.md` 的"写作惯性约束"节，与去 AI 味行文规则同级执行。
+- 界面术语与按钮微文案：若项目配置了 `artifacts/glossary/*.md`，场景正文对齐全端通用标准中文名；涉及界面按钮、弹窗与状态提示时遵循 `<plugin-root>/templates/_registers/ui-microcopy-style.md`（不加载完整通用词典），遇表外新概念在文末附 3 行待入表建议（先查国内惯用叫法）。
 - 禁本机绝对路径：正文中的路径一律用项目相对路径（如 `artifacts/scenarios/...`）或
   占位符（如 `<project-root>`），不得出现机器私有路径。
 

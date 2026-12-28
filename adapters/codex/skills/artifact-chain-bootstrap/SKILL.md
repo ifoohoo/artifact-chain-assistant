@@ -23,7 +23,7 @@ description: 当目标项目需要首次建链、迁移修复制品链配置或�
 
 - **输入对象**：
   - 项目根定位：`git rev-parse --show-toplevel` 或用户显式指定的目录。
-  - 插件随包参考与模板：`../../INSTALL.md`、`../../EXTENDED-ARTIFACT-CATALOG.md`（或中文版 `../../EXTENDED-ARTIFACT-CATALOG.zh-CN.md`）、`templates/core/<type>/` 与 `templates/extended/<category>/<type>/`。
+  - 插件随包参考与模板：`../../INSTALL.md`、`../../EXTENDED-ARTIFACT-CATALOG.md`（或中文版 `../../EXTENDED-ARTIFACT-CATALOG.zh-CN.md`）、`templates/core/<type>/`、`templates/extended/<category>/<type>/`；首次为项目初始化业务术语表（`artifacts/glossary/glossary.md`）或盘点存量术语时，按 `references/glossary-localization-workflow.md`（内含 15 行建表骨架与零边配置示例）及 `references/ui-microcopy-glossary-zh-CN.md`（第一层通用 UI 词表，供查阅与巡检）执行国内惯用叫法调研后建表。
   - 目标项目既有资产：`AGENTS.md`、`CLAUDE.md`、`README.md`、`artifact-graph.config.yaml`、`artifact-profiles/project.yaml`、`artifacts/**`、`src/**`、`test/**` 及构建/包清单。
   - 公开清单来源：`artifact-graph/project-artifact-profiles`（`schema_version: "1.0"`）。读取清单仅作推荐参考，不自动启用任何类型；若子路径缺失或 `schema_version` 不为 `"1.0"`，仅暂停依赖清单的推荐路径，不回退到复制表，并保留项目已有自定义类型。
 - **可插拔领域画像包（Domain Profile Packs）与项目形态**：

@@ -76,7 +76,7 @@ node <plugin-root>/scripts/check-workflow-profile.mjs \
      - `execution_mode: public-worker`：委派 checker 返回的内置 `worker_path`，由公共 worker 执行 templates/validators 初始化流程；用真实 Review Result validator 验证 worker 结果后写入 `run-dir`（validator 退出码非零时为 `BLOCKED`）。
      - 其他值、缺失 `worker_path` 或非 `OK`：fail closed，返回 `NEEDS_INPUT` / `BLOCKED`。
 4. **完成领域正文（主作者智能体）**：
-   - 在 `public-worker` 初始化成功后，作者实际按 [分型正文制作方法](references/type-methods.md) 补全本项目完整正文，记录真实来源与未决项；沿 profile 真实 validator 入口验证最终目标，不再次调用 `generate` 覆盖已成稿正文。
+   - 在 `public-worker` 初始化成功后，作者实际按 [分型正文制作方法](references/type-methods.md) 补全本项目完整正文，记录真实来源与未决项；沿 profile 真实 validator 入口验证最终目标，不再次调用 `generate` 覆盖已成稿正文。若通过 Registry 或 `humanize-rewrite` 进行中文表达润色，目标仓存在 `artifacts/glossary/*.md` 时须将其作为术语冻结对照表一并传入，只改句式节奏，严禁把标准中文名改回禁用旧称。
 5. **强制后台 AI 首轮双检闭环（脚本硬校验 + 独立只读 SubAgent 自审）**：
    - 交付人工复审或正式外部审签前，必须先在后台完成首轮双检微循环：
      - **① 确定性脚本与图谱结构硬校验**：运行 profile 绑定的真实 validators 以及 `artifact-graph validate --root <project-root> --warning-only`，核验格式、字段、ID 模式与图边无新增结构错漏。

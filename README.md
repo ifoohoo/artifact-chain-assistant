@@ -35,6 +35,7 @@ passes.
 
 ### Skills
 
+- **`demand-proof`** — zero-prerequisite demand alignment and forward proof for complex cross-module initiatives, new products, or new skill families before freezing a SPEC (works without pre-existing `artifact-graph.config.yaml`).
 - **`artifact-chain-where-am-i`** — intake and routing. Searches the project artifact graph before
   implementation begins and routes to bootstrap, maintainer, or direct implementation.
 - **`artifact-chain-bootstrap`** — opt-in project initialization. Guides first-time setup,
@@ -239,9 +240,8 @@ override, compact query, fallback behavior, and `PLUGIN_ROOT` discovery, see
   delegation (`scripts/lib/artifact-workbench.mjs`).
 - **Pluggable Profile Packs, Semantic Change Triage & AI First-Round Dual-Check** — supports
   composable domain profile packs (`skill-family` L1→L2 with `skill-family-test`, `software-engineering`
-  Web/API/CLI/desktop with `e2e-test`, and `portfolio-governance`), read-only semantic change triage
-  (`artifact-graph triage` / `impact --triage`) to skip redundant downstream re-review on pure prose
-  polish, and the three-beat background AI first-round dual-check workflow (deterministic script
+  Web/API/CLI/desktop with `e2e-test`, `portfolio-governance`, and `process-governance` for business-process governance), read-only semantic change triage
+  (`artifact-graph triage` / `impact --triage`) and `WAIVER-*.yaml` structured waivers, plus the three-beat background AI first-round dual-check workflow (deterministic script
   checks + isolated read-only subagent semantic self-review + consolidated remediation).
 - Git hook templates and installers are host-independent. Git hooks and CI are the hard gates;
   host-specific skills and hooks only provide assistant guidance.
@@ -250,7 +250,7 @@ override, compact query, fallback behavior, and `PLUGIN_ROOT` discovery, see
 
 | Plugin | Runtime | Install |
 | --- | --- | --- |
-| `artifact-chain-assistant` 1.4.0 | `artifact-graph` 1.4.0 | `pnpm add -D artifact-graph@1.4.0` |
+| `artifact-chain-assistant` 1.4.1 | `artifact-graph` 1.4.0 | `pnpm add -D artifact-graph@1.4.0` |
 
 ## Install
 
@@ -278,7 +278,7 @@ codex plugin add artifact-chain-assistant@artifact-skill-set
 
 > **Marketplace note**: `ifoohoo/artifact-skill-set` is an external independent marketplace. The
 > plugin payload is still published from `ifoohoo/artifact-chain-assistant`. The marketplace entry
-> must publish and enable `artifact-chain-assistant` 1.4.0 before the install commands above will
+> must publish and enable `artifact-chain-assistant` 1.4.1 before the install commands above will
 > succeed.
 
 ```text
@@ -309,7 +309,7 @@ For the full installation guide, quick start, Agent prompts, and clone onboardin
 
 ## Quick Start
 
-1. Install plugin 1.4.0 (above) and runtime: `pnpm add -D artifact-graph@1.4.0`.
+1. Install plugin 1.4.1 (above) and runtime: `pnpm add -D artifact-graph@1.4.0`.
 2. Run `artifact-graph doctor --root . --format json` to verify the runtime.
 3. For first-time setup, use the bootstrap skill.
 4. For daily work, use the maintainer skill.

@@ -30,7 +30,7 @@ instructions.
 
 | Plugin | Verified Runtime | Install |
 | --- | --- | --- |
-| `artifact-chain-assistant` 1.4.0 | `artifact-graph` 1.4.0 | `pnpm add -D artifact-graph@1.4.0` |
+| `artifact-chain-assistant` 1.4.1 | `artifact-graph` 1.4.0 | `pnpm add -D artifact-graph@1.4.0` |
 
 ### Install The Runtime
 
@@ -159,7 +159,7 @@ wrappers, and Stop-hook guardrail. These assistant controls do not replace Git h
 
 > **Marketplace note**: `ifoohoo/artifact-skill-set` is an external independent marketplace. The
 > plugin payload is still published from `ifoohoo/artifact-chain-assistant`. The marketplace entry
-> must publish and enable `artifact-chain-assistant` 1.4.0 before the install commands above will
+> must publish and enable `artifact-chain-assistant` 1.4.1 before the install commands above will
 > succeed.
 
 ### Kimi Code

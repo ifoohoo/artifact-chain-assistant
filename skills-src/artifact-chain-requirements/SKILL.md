@@ -63,6 +63,7 @@ node <plugin-root>/scripts/requirement-state-check.mjs <entry-path> \
 
 选定作者后遵循正式规格合同：只有受影响项目的必要前置正文、图关系与适用专业评审全部完成后，才生成 SPEC（默认起点模板为 `templates/core/spec-entry.starter.md`，默认目录 `artifacts/specs/`，在需求条目记录 `carried_into`）。ADR 用于记录方案取舍，不替代需求条目。
 
+- **项目术语对齐**：若目标仓存在 `artifacts/glossary/*.md`，录入或修改需求标题与正文前先读取并遵循其中的业务标准中文名，严禁把禁用旧称写入新建需求条目。
 - **后台 AI 首轮双检与逐项核收**：在开发需求条目或 SPEC 草案呈交人工前，先完成 **① 确定性校验（`requirement-state-check.mjs` / `artifact-graph validate`）** 与 **② 独立只读 `SubAgent` 核对原诉求保留度、分层/派生关系自洽性与验收可测试性**；若纯文字润色走轻量刷锁，业务规则或契约实质变更提示同步下游制品。
 - SPEC 中每项变更须声明 `add`、`modify` 或 `delete`，实施后逐字对照冻结 `target`、边界与验收执行直接行为测试：三者满足标 `passed` 并记录 `evidence` 与 `current_artifact_destination`（`delete` 记历史去向）；任一不符标 `failed` 或保持 `open`；未完成项显式 `carried_into` 下一批；唯有全部 `passed` 方可将 SPEC 的 `status` 改为 `done`（归档 SPEC 不自动改写需求池状态）。
 

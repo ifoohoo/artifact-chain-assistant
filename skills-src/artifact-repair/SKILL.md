@@ -4,7 +4,7 @@ description: 当非 PRD、非场景剧本的通用制品已有审阅结果且存
 argument-hint: "<domain> <target-path> --review-result <path> [--run-dir <path>]"
 ---
 
-<!-- @feature ACA16 @scenario S-47 -->
+<!-- @feature ACA16 @scenario S-47 @feature ACA33 @scenario S-169 -->
 
 # artifact-repair — 通用制品修复
 
@@ -16,6 +16,8 @@ argument-hint: "<domain> <target-path> --review-result <path> [--run-dir <path>]
   - 不修改未被 `open` findings 标记的文件，也不得擅自更改已冻结的业务目标、安全边界或验收标准。
   - 修复产出方不得兼任验收方，严禁输出最终接受结论（`decision` 必须为 `NOT_APPLICABLE`）。
   - 缺少 profile、worker 或输入结果校验失败时立即停止，不修改任何文件。
+  - **冻结态与派生投影禁改防线**：严禁原位改写已验收冻结的 `SPEC`/`ADR`（`status` 为 `done|accepted|approved|frozen|archived|superseded|deprecated`）及伴生 `.json` 原件派生的阅读投影（如 `article.md`）。
+  - **跨图谱去黑话守恒约束**：当修复涉及清理高密黑话或跨层减负时，须核对全仓正反向 `supersedes / replaced_by / deprecated` 索引与归档目录黑名单，严禁下沉用户可感知行为、数值阈值/时限、安全隔离边界、失败降级与可见控件；仅允许纯内部实现细节下沉至现行生效态下游文档并附 5 字段逐字回执 `{removed_anchor, upstream_claim, target_id, target_file_line, target_verbatim_quote}`，强制满足硬锚点集合守恒（`正文保留 ∪ 下游索引下沉 == 原文全部`）与原文情态词禁升格，多版本无明确取代边时挂起交人工确认。
 
 ## 二、核心对象与输入输出契约
 
@@ -98,7 +100,7 @@ node <plugin-root>/scripts/check-workflow-profile.mjs \
    - 仅提取 `review.findings` 中的 `open` findings，按严重度优先级（`block > warn > info`）与类别分组；无法修复的 finding 必须保留为 `open` 并继续影响最终 `decision`。
 3. **委派修复与确定性复验（repair worker + validators）**：
    - 将每组 findings 委派给 checker 解析出的对应 repair worker（`project-worker` 或 `artifact-workflow-worker`），并要求仅在 findings 指向范围内修改。
-   - 修复完成后运行 profile 配置的 validators 与 `artifact-graph validate`，记录完整 `repair` 段并保持 `decision: "NOT_APPLICABLE"`。
+   - 修复完成后运行 profile 配置的 validators、`node <plugin-root>/scripts/check-artifact-prose.mjs --root <project-root> --changed-only --format json` 与 `artifact-graph validate`，记录完整 `repair` 段并保持 `decision: "NOT_APPLICABLE"`。
 4. **后台 AI 首轮双检与独立 re-review 收敛（独立只读 SubAgent + 校验器）**：
    - 交付人工复审前，必须将完整 `repair` 结果显式作为下一轮 `review` 的 `input_result`，依次完成 **① 确定性脚本与 validator 硬校验** + **② 不同执行身份的独立只读 `SubAgent` 语义 re-review**：
      - 独立 reviewer 在成功接受结果中填写 `producer` 与 `acceptance.source_result.producer`；validator 必须拒绝两者身份相同的结果。

@@ -27,8 +27,9 @@ const sharedFiles = [
   'scripts/export-family-api.mjs',
   'scripts/setup-checks.mjs',
   'scripts/requirement-state-check.mjs',
+  'scripts/check-artifact-prose.mjs',
 ];
-const sharedDirectories = ['templates/core', 'templates/extended', 'scripts/lib', 'schemas', 'agent-methods', 'family-apis', 'families-src'];
+const sharedDirectories = ['templates/_registers', 'templates/core', 'templates/extended', 'scripts/lib', 'schemas', 'agent-methods', 'family-apis', 'families-src'];
 
 let drift = false;
 

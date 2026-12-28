@@ -8,8 +8,9 @@
 // @decision D-ACA-17
 // @decision D-ACA-39
 // Thin CLI wrapper. scripts/lib/workflow-profile.mjs is the single resolver.
+import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildCheckerOutput } from './lib/workflow-profile.mjs';
 import { checkAdoptionReadiness } from './lib/adoption-readiness.mjs';
 
@@ -39,7 +40,15 @@ export async function checkWorkflowProfile({ root = process.cwd(), action = 'rev
   };
 }
 
-const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+const isMain = (() => {
+  if (!process.argv[1]) return false;
+  if (import.meta.url === pathToFileURL(process.argv[1]).href) return true;
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
+  } catch {
+    return false;
+  }
+})();
 if (isMain) {
   const args = process.argv.slice(2);
   const value = flag => {
