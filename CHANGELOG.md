@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.5.0
+
+### Changed
+
+- Synchronized `artifact-chain-assistant` and `artifact-graph` installation coordinates and compatibility contracts at `1.5.0`.
+- Updated CLI reference and standalone documentation site for `artifact-graph inbox resolve`, `inbox reject`, and exclusive same-directory locking (`R27` / `S-170`).
+
 ## 1.4.1
 
 ### Added
